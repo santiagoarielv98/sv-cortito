@@ -5,29 +5,29 @@
 
 ## Versiones
 
-| Versión | Qué | Cómo sabremos que funciona |
-|---|---|---|
-| **v1** | Crear (alias y caducidad opcionales), redirigir, contar clics, listar. API documentada y desplegada | Tests de casos límite en verde en CI; smoke test contra la URL pública; N redirecciones concurrentes = N clics |
-| **v2** | Bot de tráfico (país, dispositivo, hora) y panel de analíticas | El panel refleja la distribución que generó el bot; `EXPLAIN` de las agregaciones documentado |
-| **v3** | Prueba de carga con k6 antes y después de Redis, y rate limiting | Informe con p95 y peticiones por segundo (línea base contra caché, mismo entorno); el límite devuelve 429 |
-| **v4** | Clics registrados por eventos (cola) en vez de en cada redirección | Baja la latencia de la redirección sin perder clics: el total del bot coincide con el contado |
+| Versión | Qué                                                                                                 | Cómo sabremos que funciona                                                                                     |
+| ------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **v1**  | Crear (alias y caducidad opcionales), redirigir, contar clics, listar. API documentada y desplegada | Tests de casos límite en verde en CI; smoke test contra la URL pública; N redirecciones concurrentes = N clics |
+| **v2**  | Bot de tráfico (país, dispositivo, hora) y panel de analíticas                                      | El panel refleja la distribución que generó el bot; `EXPLAIN` de las agregaciones documentado                  |
+| **v3**  | Prueba de carga con k6 antes y después de Redis, y rate limiting                                    | Informe con p95 y peticiones por segundo (línea base contra caché, mismo entorno); el límite devuelve 429      |
+| **v4**  | Clics registrados por eventos (cola) en vez de en cada redirección                                  | Baja la latencia de la redirección sin perder clics: el total del bot coincide con el contado                  |
 
 ## Plan de la v1
 
-Cada fase es un PR de menos de 400 líneas. Modo *aprender* (con `/explicame`) en el núcleo y
-*construir* en el resto.
+Cada fase es un PR de menos de 400 líneas. Modo _aprender_ (con `/explicame`) en el núcleo y
+_construir_ en el resto.
 
-| # | Fase | Modo | Cómo sabremos que funciona | Estado |
-|---|---|---|---|---|
-| 0 | Decisiones: ADR del stack, README, roadmap | — | ADR 0001 aceptado | Hecho |
-| 1 | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde | En curso |
-| 2 | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado | Aprender | ADR + nota en `docs/aprendizajes/`; lo explico yo | |
-| 3 | Dominio: `ShortCode`, `Link`, reglas con `Result` | Aprender | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) | |
-| 4 | Persistencia e índices | Aprender | Dos altas concurrentes con el mismo alias → una `Conflict` | |
-| 5 | Redirección y conteo de clics | Aprender | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado | |
-| 6 | API y documentación OpenAPI | Construir | Tests de contrato; `/docs` muestra todos los endpoints | |
-| 7 | Frontend React | Construir | Claro y oscuro revisados; axe sin errores | |
-| 8 | Despliegue, README con diagrama, caso de estudio | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min | |
+| #   | Fase                                                                               | Modo      | Cómo sabremos que funciona                                                        | Estado   |
+| --- | ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------- | -------- |
+| 0   | Decisiones: ADR del stack, README, roadmap                                         | —         | ADR 0001 aceptado                                                                 | Hecho    |
+| 1   | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde                                  | En curso |
+| 2   | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado      | Aprender  | ADR + nota en `docs/aprendizajes/`; lo explico yo                                 |          |
+| 3   | Dominio: `ShortCode`, `Link`, reglas con `Result`                                  | Aprender  | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) |          |
+| 4   | Persistencia e índices                                                             | Aprender  | Dos altas concurrentes con el mismo alias → una `Conflict`                        |          |
+| 5   | Redirección y conteo de clics                                                      | Aprender  | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado  |          |
+| 6   | API y documentación OpenAPI                                                        | Construir | Tests de contrato; `/docs` muestra todos los endpoints                            |          |
+| 7   | Frontend React                                                                     | Construir | Claro y oscuro revisados; axe sin errores                                         |          |
+| 8   | Despliegue, README con diagrama, caso de estudio                                   | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min             |          |
 
 ## Decisiones tomadas (2026-11-29)
 

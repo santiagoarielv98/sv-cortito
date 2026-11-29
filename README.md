@@ -3,7 +3,7 @@
 Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas es de tutorial; el
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
-> Estado: fase 0 (decisiones). Todavía no hay código que levantar.
+> Estado: v1 en construcción (fase 1: esqueleto con `GET /health`).
 
 ## Qué hace (v1)
 
@@ -15,6 +15,26 @@ objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 Es mi primer proyecto backend del portfolio: diseño de API, uso de la base de datos y, en las
 versiones siguientes, caché y pruebas de carga con resultados medidos.
+
+## Cómo levantarlo
+
+Necesitas Docker. Un solo comando levanta la base de datos y la API:
+
+```sh
+docker compose up --build
+curl http://localhost:3000/health   # {"status":"ok","database":"up"}
+```
+
+Para desarrollar (Node 24 y pnpm):
+
+```sh
+docker compose up -d db   # solo Postgres
+cp .env.example .env
+pnpm install
+pnpm dev                  # API en http://localhost:3000, se recarga al guardar
+pnpm check                # tipos, lint, formato y tests unitarios
+pnpm test:integration     # tests contra el Postgres de docker compose
+```
 
 ## Documentación
 
