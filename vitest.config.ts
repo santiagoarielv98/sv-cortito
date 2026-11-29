@@ -14,6 +14,7 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['apps/*/src/**/*.integration.test.ts'],
+          globalSetup: ['apps/api/src/test-support/integration-global-setup.ts'],
           // Comparten una única base de datos: en serie para que no se pisen.
           fileParallelism: false,
         },
