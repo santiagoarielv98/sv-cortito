@@ -1,17 +1,28 @@
-FROM node:24-alpine AS build
+FROM node:24-alpine AS base
 RUN npm install --global pnpm@12.6.0
 WORKDIR /repo
 # Primero solo los manifiestos: si no cambian, Docker reutiliza la capa de dependencias.
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+
+# Interfaz: se compila a archivos estáticos que luego sirve la API.
+FROM base AS web
+RUN pnpm install --frozen-lockfile --filter @sv-cortito/web
+COPY apps/web apps/web
+RUN pnpm --filter @sv-cortito/web build
+
+FROM base AS api
 RUN pnpm install --frozen-lockfile --prod --filter @sv-cortito/api
 COPY apps/api/src apps/api/src
 COPY apps/api/drizzle apps/api/drizzle
 
 FROM node:24-alpine
 ENV NODE_ENV=production
+ENV WEB_DIST_DIR=/app/apps/web/dist
 WORKDIR /app
-COPY --from=build --chown=node:node /repo .
+COPY --from=api --chown=node:node /repo .
+COPY --from=web --chown=node:node /repo/apps/web/dist apps/web/dist
 WORKDIR /app/apps/api
 USER node
 EXPOSE 3000

@@ -10,7 +10,13 @@ function page(title: string, message: string): string {
 <title>${title} · cortito</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem;
+    background: light-dark(oklch(0.97 0.006 280), oklch(0.155 0.009 280));
+    color: light-dark(oklch(0.19 0.01 280), oklch(0.97 0.006 280));
+  }
+  /* Mismos valores que --bg, --fg y --accent-text de apps/web/src/styles/tokens.css. */
+  a { color: light-dark(oklch(0.52 0.2 290), oklch(0.82 0.11 290)); }
   main { max-width: 32rem; text-align: center; }
   h1 { font-size: 1.5rem; }
 </style>

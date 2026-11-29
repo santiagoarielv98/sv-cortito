@@ -1,5 +1,6 @@
 // Composition root: el único sitio donde se crean y se conectan las dependencias.
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { serve } from '@hono/node-server';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { pino } from 'pino';
@@ -32,6 +33,7 @@ const app = createApp({
   publicBaseUrl: config.publicBaseUrl,
   adminApiKey: config.adminApiKey,
   logger,
+  webDistDir: config.webDistDir === null ? null : resolve(config.webDistDir),
 });
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {

@@ -9,6 +9,7 @@ import type { ResolveLink } from '../../application/resolve-link.ts';
 import { errorBody } from './errors.ts';
 import { registerLinkRoutes } from './link-routes.ts';
 import { registerRedirectRoute } from './redirect-route.ts';
+import { registerWebRoutes } from './web-routes.ts';
 
 export type AppDependencies = {
   isDatabaseReachable: () => Promise<boolean>;
@@ -18,6 +19,8 @@ export type AppDependencies = {
   publicBaseUrl: URL;
   adminApiKey: string;
   logger: Logger;
+  /** Carpeta con el build de apps/web. Sin ella, la API funciona sin interfaz (tests, desarrollo). */
+  webDistDir?: string | null;
 };
 
 export function createApp(deps: AppDependencies): OpenAPIHono {
@@ -72,6 +75,7 @@ export function createApp(deps: AppDependencies): OpenAPIHono {
   });
   app.get('/docs', Scalar({ url: '/openapi.json', pageTitle: 'cortito · API' }));
 
+  if (deps.webDistDir) registerWebRoutes(app, deps.webDistDir);
   registerRedirectRoute(app, deps);
 
   return app;
