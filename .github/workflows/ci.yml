@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: tipos · lint · formato · tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cortito
+          POSTGRES_PASSWORD: cortito
+          POSTGRES_DB: cortito
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cortito -d cortito"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://cortito:cortito@localhost:5432/cortito
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test:integration
+
+  compose:
+    name: docker compose up
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # El mismo comando que en local: si aquí arranca y /health da 200, el «un comando» funciona.
+      - run: docker compose up --build --detach --wait
+      - run: curl --fail --silent --show-error http://localhost:3000/health
+      - name: Logs si falla
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down
