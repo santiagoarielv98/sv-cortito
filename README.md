@@ -3,13 +3,33 @@
 Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas es de tutorial; el
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
-> Estado: v1 en construcción (fase 1: esqueleto con `GET /health`).
+> Estado: v1 en construcción (fase 2: diseño de la redirección decidido; aún sin implementar).
 
 ## Qué hace (v1)
 
 - Crea un enlace corto, con alias y caducidad opcionales.
 - Redirige con el código HTTP adecuado y cuenta los clics.
 - Lista los enlaces con sus clics.
+
+## Cómo funciona la redirección
+
+```
+navegador                 cortito.dev                     destino.com
+   │  GET /x7k                 │                               │
+   │─────────────────────────►│ busca x7k · cuenta el clic    │
+   │  302  Location: destino  │                               │
+   │◄─────────────────────────│                               │
+   │  GET /                                                    │
+   │──────────────────────────────────────────────────────────►│
+```
+
+- Códigos aleatorios de 7 caracteres base62: imposibles de recorrer; la unicidad la garantiza un
+  índice `UNIQUE` y se reintenta si choca.
+- `302` (temporal) y sin caché: cada visita pasa por el servidor, así se cuenta y se puede caducar.
+- `404` si el código no existe; `410` si caducó.
+
+Por qué así: [ADR 0002](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md) ·
+[nota de aprendizaje](docs/aprendizajes/diseno-de-la-redireccion.md).
 
 ## Por qué existe
 
