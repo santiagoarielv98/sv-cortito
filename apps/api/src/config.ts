@@ -3,13 +3,20 @@ import { z } from 'zod';
 const configSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+  // Protege crear y listar enlaces. 32 caracteres como mínimo para que no se pueda adivinar.
+  ADMIN_API_KEY: z.string().min(32),
+  WEB_DIST_DIR: z.string().optional(),
 });
 
 export type Config = {
   databaseUrl: string;
   port: number;
   logLevel: z.infer<typeof configSchema>['LOG_LEVEL'];
+  publicBaseUrl: URL;
+  adminApiKey: string;
+  webDistDir: string | null;
 };
 
 // Sin configuración válida la API no puede arrancar: fallar al inicio, no en la primera petición.
@@ -22,5 +29,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     databaseUrl: parsed.data.DATABASE_URL,
     port: parsed.data.PORT,
     logLevel: parsed.data.LOG_LEVEL,
+    publicBaseUrl: new URL(parsed.data.PUBLIC_BASE_URL),
+    adminApiKey: parsed.data.ADMIN_API_KEY,
+    webDistDir: parsed.data.WEB_DIST_DIR ?? null,
   };
 }
