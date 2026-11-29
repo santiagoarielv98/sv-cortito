@@ -50,6 +50,10 @@ jobs:
       # El mismo comando que en local: si aquí arranca y /health da 200, el «un comando» funciona.
       - run: docker compose up --build --detach --wait
       - run: curl --fail --silent --show-error http://localhost:3000/health
+      - name: Crear un enlace y seguirlo
+        run: |
+          curl --fail --silent --show-error http://localhost:3000/api/links             -H 'Authorization: Bearer clave-local-de-desarrollo-no-usar-en-produccion'             -H 'Content-Type: application/json'             -d '{"targetUrl":"https://example.com","alias":"humo"}'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost:3000/humo)" = "302 https://example.com/"
       - name: Logs si falla
         if: failure()
         run: docker compose logs
