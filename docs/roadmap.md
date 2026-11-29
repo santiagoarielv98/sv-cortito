@@ -19,8 +19,8 @@ Cada fase es un PR de menos de 400 líneas. Modo *aprender* (con `/explicame`) e
 
 | # | Fase | Modo | Cómo sabremos que funciona | Estado |
 |---|---|---|---|---|
-| 0 | Decisiones: ADR del stack, README, roadmap | — | ADR 0001 aceptado | En curso |
-| 1 | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde | |
+| 0 | Decisiones: ADR del stack, README, roadmap | — | ADR 0001 aceptado | Hecho |
+| 1 | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde | En curso |
 | 2 | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado | Aprender | ADR + nota en `docs/aprendizajes/`; lo explico yo | |
 | 3 | Dominio: `ShortCode`, `Link`, reglas con `Result` | Aprender | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) | |
 | 4 | Persistencia e índices | Aprender | Dos altas concurrentes con el mismo alias → una `Conflict` | |

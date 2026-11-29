@@ -1,7 +1,7 @@
 # ADR 0001: Hono + React + PostgreSQL en un monorepo pnpm
 
 - Fecha: 2026-11-29
-- Estado: Propuesta
+- Estado: Aceptada
 
 ## Contexto
 
