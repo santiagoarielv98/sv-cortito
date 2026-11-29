@@ -7,9 +7,15 @@ la sesión se abre dentro de `proyectos/`).
 ## Estructura
 
 ```
-apps/api/src/  Hono: main.ts (composition root) · config.ts · infrastructure/ (http, database)
-               domain/ y application/ llegan en las fases 3-5
-apps/web/      React + Vite (fase 7)
+apps/api/src/
+  domain/          ShortCode, Link, Result: puro, sin dependencias
+  application/     casos de uso (createLink, resolveLink, listLinks) y puertos
+  infrastructure/  http (Hono + OpenAPI, sirve la web) · database (Drizzle, migraciones)
+  test-support/    repositorio en memoria, app de pruebas, setup de integración
+  main.ts          composition root · migrate.ts: aplica migraciones
+apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
+apps/web/src/      React + Vite por features (session, links) · lib/api.ts · styles/tokens.css
+e2e/               Playwright + axe contra docker compose
 docs/adr/      decisiones de este repo
 docs/aprendizajes/  una nota por concepto nuevo
 docs/roadmap.md     versiones, fases y preguntas abiertas
@@ -20,15 +26,21 @@ docs/roadmap.md     versiones, fases y preguntas abiertas
 ```
 docker compose up --build   # todo: Postgres + API en :3000
 docker compose up -d db     # solo Postgres, para pnpm dev y los tests de integración
-pnpm dev                    # API con recarga (lee ../../.env)
+pnpm dev                    # API :3000 + Vite :5173 con recarga (lee .env)
 pnpm check                  # el gate: typecheck + lint + prettier + tests unitarios
-pnpm test:integration       # *.integration.test.ts contra Postgres real
+pnpm test:integration       # *.integration.test.ts contra Postgres real (aplica migraciones)
+pnpm test:e2e               # Playwright + axe contra docker compose (levantarlo antes)
+pnpm build                  # build de la web
 ```
 
 ## Reglas propias de este repo
 
-- **El núcleo lo escribe Santiago** (fases 2-5: redirección, dominio, persistencia, conteo). Modo
-  aprender: explicar, proponer el siguiente paso pequeño y revisar; no dar la solución completa.
+- Claude escribe el código (también el núcleo); Santiago pide explicaciones cuando las quiere.
+  Los conceptos nuevos se explican con `/explicame`, que decide y deja ADR y nota.
+- `tokens.css` de la web es copia del portfolio: solo tokens semánticos, elevación con sombra,
+  `--accent-text` para texto. Página nueva de la web = añadirla a `e2e/` con axe.
+- Rutas nuevas de primer nivel (`/algo`) = añadir `algo` a los alias reservados en
+  `domain/short-code.ts`; si no, un alias podría taparla. La redirección `/:code` va la última.
 - Cada concepto nuevo deja ADR si hay decisión, diagrama en el README y nota en
   `docs/aprendizajes/`.
 - Nada de caché, rate limiting, bot de tráfico ni eventos en la v1 (ver roadmap).
@@ -41,6 +53,8 @@ pnpm test:integration       # *.integration.test.ts contra Postgres real
 - Dependencias externas (BD, reloj…) entran por parámetro desde `main.ts`, nunca se importan
   directamente en la lógica: así los tests unitarios usan dobles sin mocks de módulos.
 - TypeScript fijado a la 6: typescript-eslint aún no soporta la 7.
+- Errores del caso de uso → HTTP con un `Record` exhaustivo (`link-routes.ts`): un error nuevo no
+  compila hasta tener su código y su mensaje.
 
 ## Estado
 

@@ -3,18 +3,47 @@
 Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas es de tutorial; el
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
-> Estado: v1 en construcción (fase 2: diseño de la redirección decidido; aún sin implementar).
+> Estado: **v1 terminada en local** (crear, redirigir, contar clics, listar). Pendiente:
+> despliegue público. Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
 
 ## Qué hace (v1)
 
 - Crea un enlace corto, con alias y caducidad opcionales.
-- Redirige con el código HTTP adecuado y cuenta los clics.
+- Redirige con `302` y cuenta cada clic; `404` si no existe y `410` si caducó.
 - Lista los enlaces con sus clics.
+- API documentada con OpenAPI (`/docs`) e interfaz web en React.
+- Crear y listar requieren una clave de administración; seguir un enlace es público.
+
+## Arquitectura
+
+Un solo contenedor: la API (Hono sobre Node 24) sirve también el build de la interfaz (React +
+Vite). Por dentro, hexagonal ligera: el dominio no sabe nada de HTTP ni de Postgres.
+
+```
+             ┌──────────────────────────── contenedor api ─────────────────────────────┐
+navegador ──►│ infrastructure/http                                                      │
+             │   /            interfaz React (build estático)                           │
+             │   /api/links   crear · listar (Bearer)   ──┐                             │
+             │   /:code       302 · 404 · 410           ──┤                             │
+             │   /docs        OpenAPI + Scalar            │                             │
+             │                                            ▼                             │
+             │ application   createLink · resolveLink · listLinks  ── puerto LinkRepository
+             │                                                                   │      │
+             │ domain        ShortCode · Link · Result (puro, sin dependencias)  │      │
+             │                                                                   ▼      │
+             │ infrastructure/database   Drizzle: INSERT … ON CONFLICT, clicks + 1      │
+             └──────────────────────────────────────────────────────────────┬───────────┘
+                                                                            ▼
+                                                                   PostgreSQL 18 (links)
+```
+
+Las dependencias se conectan a mano en [`main.ts`](apps/api/src/main.ts) (composition root): los
+tests unitarios usan un repositorio en memoria con el mismo contrato que el de Postgres.
 
 ## Cómo funciona la redirección
 
 ```
-navegador                 cortito.dev                     destino.com
+navegador                 cortito                         destino.com
    │  GET /x7k                 │                               │
    │─────────────────────────►│ busca x7k · cuenta el clic    │
    │  302  Location: destino  │                               │
@@ -23,26 +52,33 @@ navegador                 cortito.dev                     destino.com
    │──────────────────────────────────────────────────────────►│
 ```
 
-- Códigos aleatorios de 7 caracteres base62: imposibles de recorrer; la unicidad la garantiza un
-  índice `UNIQUE` y se reintenta si choca.
-- `302` (temporal) y sin caché: cada visita pasa por el servidor, así se cuenta y se puede caducar.
-- `404` si el código no existe; `410` si caducó.
-
-Por qué así: [ADR 0002](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md) ·
-[nota de aprendizaje](docs/aprendizajes/diseno-de-la-redireccion.md).
-
-## Por qué existe
-
-Es mi primer proyecto backend del portfolio: diseño de API, uso de la base de datos y, en las
-versiones siguientes, caché y pruebas de carga con resultados medidos.
+- Códigos aleatorios de 7 caracteres base62 (`crypto`): imposibles de recorrer. La unicidad la
+  garantiza la clave primaria y se reintenta si choca.
+- `302` y `Cache-Control: no-store`: cada visita pasa por el servidor, así se cuenta y se puede
+  caducar.
+- El clic se suma con `UPDATE … SET clicks = clicks + 1`: con visitas simultáneas no se pierde
+  ninguno.
 
 ## Cómo levantarlo
 
-Necesitas Docker. Un solo comando levanta la base de datos y la API:
+Necesitas Docker. Un solo comando levanta Postgres, aplica las migraciones y arranca la app:
 
 ```sh
 docker compose up --build
-curl http://localhost:3000/health   # {"status":"ok","database":"up"}
+```
+
+- Interfaz: <http://localhost:3000> (clave de desarrollo: `clave-local-de-desarrollo-no-usar-en-produccion`)
+- API: <http://localhost:3000/docs>
+
+Desde la terminal:
+
+```sh
+curl -X POST http://localhost:3000/api/links \
+  -H 'Authorization: Bearer clave-local-de-desarrollo-no-usar-en-produccion' \
+  -H 'Content-Type: application/json' \
+  -d '{"targetUrl":"https://example.com","alias":"hola"}'
+
+curl -i http://localhost:3000/hola   # 302 Location: https://example.com/
 ```
 
 Para desarrollar (Node 24 y pnpm):
@@ -51,16 +87,31 @@ Para desarrollar (Node 24 y pnpm):
 docker compose up -d db   # solo Postgres
 cp .env.example .env
 pnpm install
-pnpm dev                  # API en http://localhost:3000, se recarga al guardar
-pnpm check                # tipos, lint, formato y tests unitarios
-pnpm test:integration     # tests contra el Postgres de docker compose
+pnpm --filter @sv-cortito/api db:migrate
+pnpm dev                  # API en :3000 y Vite en :5173, con recarga
 ```
 
-## Documentación
+## Cómo sabremos que funciona
 
-- [Roadmap y plan de la v1](docs/roadmap.md)
-- [Decisiones (ADR)](docs/adr/)
+| Comprobación           | Comando                                   | Qué demuestra                                                                                                                                           |
+| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 73 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401) |
+| 9 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 clics simultáneos → exactamente 100                                          |
+| 8 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
+| CI                     | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
+
+## Decisiones
+
+En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monorepo-pnpm.md),
+[códigos y redirección](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md),
+[conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md). Explicaciones
+de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
 
 ## Cómo lo construí
 
-Pendiente: se completa al publicar la v1 (incluye cómo usé IA, `../docs/decisiones/0002`).
+Con [Claude Code](https://claude.com/claude-code) como compañero de programación, dentro de un
+flujo propio: un documento de principios que manda sobre cualquier sugerencia, un briefing antes
+de cada tarea, un plan por fases con «cómo sabremos que funciona» en cada una, un control antes
+de cada commit (tipos, lint, tests) y decisiones documentadas como ADRs. Los conceptos nuevos
+(redirección, índices, concurrencia) quedan explicados en `docs/aprendizajes/`. La IA escribe
+rápido; el criterio, la revisión de cada cambio y la responsabilidad sobre el código son míos.
