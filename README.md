@@ -100,11 +100,17 @@ pnpm dev                  # API en :3000 y Vite en :5173, con recarga
 | 8 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
 | CI                     | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
 
+## Despliegue
+
+AWS con Terraform: CloudFront → ALB → ECS Fargate → RDS PostgreSQL, y despliegue desde GitHub
+Actions con OIDC y vuelta atrás automática. Guía paso a paso en [`docs/despliegue.md`](docs/despliegue.md).
+
 ## Decisiones
 
 En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monorepo-pnpm.md),
 [códigos y redirección](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md),
-[conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md). Explicaciones
+[conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md),
+[despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
 
 ## Cómo lo construí
