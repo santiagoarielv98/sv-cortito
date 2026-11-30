@@ -22,6 +22,8 @@ services:
     environment:
       DATABASE_URL: postgres://cortito:cortito@db:5432/cortito
       PORT: 3000
+      PUBLIC_BASE_URL: http://localhost:3000
+      ADMIN_API_KEY: clave-local-de-desarrollo-no-usar-en-produccion
     ports:
       - '3000:3000'
     depends_on:

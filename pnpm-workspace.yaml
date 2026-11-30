@@ -1,2 +1,5 @@
 packages:
   - apps/*
+# drizzle-kit funciona con el binario precompilado de esbuild: su script de instalación no hace falta.
+allowBuilds:
+  esbuild: false

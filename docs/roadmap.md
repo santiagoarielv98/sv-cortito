@@ -14,20 +14,21 @@
 
 ## Plan de la v1
 
-Cada fase es un PR de menos de 400 líneas. Modo _aprender_ (con `/explicame`) en el núcleo y
-_construir_ en el resto.
+Cada fase es un PR. Modo _aprender_ (con `/explicame`) en el núcleo y _construir_ en el resto.
+Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuando las quiere
+(decidido el 2026-11-29); cada concepto nuevo sigue dejando ADR y nota.
 
-| #   | Fase                                                                               | Modo      | Cómo sabremos que funciona                                                        | Estado |
-| --- | ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------- | ------ |
-| 0   | Decisiones: ADR del stack, README, roadmap                                         | —         | ADR 0001 aceptado                                                                 | Hecho  |
-| 1   | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde                                  | Hecho  |
-| 2   | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado      | Aprender  | ADR 0002 + nota en `docs/aprendizajes/`                                           | Hecho  |
-| 3   | Dominio: `ShortCode`, `Link`, reglas con `Result`                                  | Aprender  | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) |        |
-| 4   | Persistencia e índices                                                             | Aprender  | Dos altas concurrentes con el mismo alias → una `Conflict`                        |        |
-| 5   | Redirección y conteo de clics                                                      | Aprender  | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado  |        |
-| 6   | API y documentación OpenAPI                                                        | Construir | Tests de contrato; `/docs` muestra todos los endpoints                            |        |
-| 7   | Frontend React                                                                     | Construir | Claro y oscuro revisados; axe sin errores                                         |        |
-| 8   | Despliegue, README con diagrama, caso de estudio                                   | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min             |        |
+| #   | Fase                                                                               | Modo      | Cómo sabremos que funciona                                                        | Estado           |
+| --- | ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------- | ---------------- |
+| 0   | Decisiones: ADR del stack, README, roadmap                                         | —         | ADR 0001 aceptado                                                                 | Hecho            |
+| 1   | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde                                  | Hecho            |
+| 2   | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado      | Aprender  | ADR 0002 + nota en `docs/aprendizajes/`                                           | Hecho            |
+| 3   | Dominio: `ShortCode`, `Link`, reglas con `Result`                                  | Aprender  | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) | Hecho            |
+| 4   | Persistencia e índices                                                             | Aprender  | Dos altas concurrentes con el mismo alias → una `Conflict`                        | Hecho            |
+| 5   | Redirección y conteo de clics                                                      | Aprender  | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado  | Hecho            |
+| 6   | API y documentación OpenAPI                                                        | Construir | Tests de contrato; `/docs` muestra todos los endpoints                            | Hecho            |
+| 7   | Frontend React                                                                     | Construir | Claro y oscuro revisados; axe sin errores                                         | Hecho            |
+| 8   | Despliegue, README con diagrama, caso de estudio                                   | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min             | Falta despliegue |
 
 ## Decisiones tomadas (2026-11-29)
 
@@ -38,9 +39,17 @@ _construir_ en el resto.
   local.
 - **Nombres**: repo `sv-cortito`; el nombre público y el dominio se deciden en la fase 8.
 
+## Fase 8: qué queda
+
+- [x] README con diagrama de arquitectura y de la redirección.
+- [x] Plataforma: AWS con ECS Fargate, RDS y CloudFront ([ADR 0004](adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md)); Terraform en `infra/` y workflow `deploy.yml`.
+- [ ] Aplicar la infraestructura y primer despliegue ([guía](despliegue.md)): necesita un perfil de la CLI de la cuenta personal.
+- [ ] Dominio propio y `PUBLIC_BASE_URL` de producción.
+- [ ] Smoke test contra la URL pública en el CI.
+- [ ] Caso de estudio en el portfolio con `/caso-de-estudio`.
+
 ## Preguntas abiertas
 
-- ¿En qué plataforma cloud hay saldo? Decide dónde se despliega (fase 8, con ADR).
 - Dominio: `cortito.dev` y `cortito.app` no tienen registro en RDAP (2026-11-29), lo que sugiere
   que están libres; falta confirmarlo y ver el precio en un registrador. `cortito.com`,
   `.link`, `.ar` y `.xyz` están registrados. `.io`, `.me`, `.to` y `.lat` no se pudieron

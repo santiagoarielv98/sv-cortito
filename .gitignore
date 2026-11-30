@@ -4,3 +4,13 @@ coverage/
 .env
 .env.*
 !.env.example
+test-results
+playwright-report
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+infra/app/backend.hcl
+*.tfvars
+!*.tfvars.example

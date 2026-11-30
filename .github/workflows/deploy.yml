@@ -1,0 +1,70 @@
+name: Deploy
+
+# Despliega main en AWS (ADR 0004). No hace nada hasta que existan la infraestructura y la variable
+# AWS_DEPLOY_ROLE_ARN del repositorio (docs/despliegue.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un despliegue cada vez y sin cancelar uno a medias.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: imagen ARM · ECS · smoke test
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      id-token: write # token OIDC para entrar en AWS sin claves guardadas
+      contents: read
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Runner ARM: la imagen se construye nativa para las tareas ARM de Fargate, sin emulación.
+      - name: Construir y subir la imagen
+        id: image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/sv-cortito:${{ env.IMAGE_TAG }}
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Leer la revisión actual de la tarea
+        run: aws ecs describe-task-definition --task-definition sv-cortito --query taskDefinition > task-definition.json
+
+      - id: render
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: app
+          image: ${{ steps.image.outputs.uri }}
+
+      # Espera a que la tarea nueva esté sana; si no lo consigue, ECS vuelve a la anterior.
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render.outputs.task-definition }}
+          service: sv-cortito
+          cluster: sv-cortito
+          wait-for-service-stability: true
+
+      - name: Smoke test contra la URL pública
+        if: vars.PUBLIC_URL != ''
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 "${{ vars.PUBLIC_URL }}/health"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "${{ vars.PUBLIC_URL }}/no-existe-123")" = "404"
