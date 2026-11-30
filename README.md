@@ -19,21 +19,12 @@ objetivo de este es **medir, optimizar y demostrarlo con números**.
 Un solo contenedor: la API (Hono sobre Node 24) sirve también el build de la interfaz (React +
 Vite). Por dentro, hexagonal ligera: el dominio no sabe nada de HTTP ni de Postgres.
 
-```mermaid
-flowchart TB
-    browser([Navegador])
-    subgraph container["Contenedor · Hono en Node 24"]
-        http["<b>infrastructure/http</b><br/>/api/links · /:code (302 · 404 · 410) · /docs · interfaz React"]
-        app["<b>application</b><br/>createLink · resolveLink · listLinks"]
-        domain["<b>domain</b><br/>ShortCode · Link · Result (sin dependencias)"]
-        db["<b>infrastructure/database</b><br/>Drizzle: INSERT … ON CONFLICT · clicks + 1"]
-        http --> app --> domain
-        db -. implementa el puerto LinkRepository .-> app
-    end
-    pg[(PostgreSQL)]
-    browser -->|HTTPS| http
-    db --> pg
-```
+<p align="center">
+  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL.">
+</p>
+
+Las flechas continuas indican qué capa usa a cuál; la discontinua, que la base de datos implementa
+el puerto que define `application`.
 
 Las dependencias se conectan a mano en [`main.ts`](apps/api/src/main.ts) (composition root): los
 tests unitarios usan un repositorio en memoria con el mismo contrato que el de Postgres.
