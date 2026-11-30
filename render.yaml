@@ -1,0 +1,26 @@
+# Despliegue gratuito (ADR 0005): la imagen del Dockerfile como servicio web de Render.
+# La base de datos es Neon (Postgres gratuito); su URL se introduce en el panel de Render.
+# Guía: docs/despliegue.md.
+services:
+  - type: web
+    name: sv-cortito
+    runtime: docker
+    plan: free
+    # Ohio: la misma zona que Neon en AWS us-east-2, para que cada consulta no cruce el continente.
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    # Solo despliega un commit de main cuyo CI haya pasado.
+    autoDeployTrigger: checksPass
+    envVars:
+      # Cadena de conexión de Neon con sslmode=verify-full (TLS verificando el certificado).
+      - key: DATABASE_URL
+        sync: false
+      # La URL pública del servicio, p. ej. https://sv-cortito.onrender.com
+      - key: PUBLIC_BASE_URL
+        sync: false
+      # Render genera un valor aleatorio de 256 bits la primera vez.
+      - key: ADMIN_API_KEY
+        generateValue: true
+      - key: LOG_LEVEL
+        value: info

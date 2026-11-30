@@ -1,0 +1,24 @@
+name: Smoke test
+
+# Comprueba la versión pública (Render). A mano tras un despliegue y una vez al día.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *'
+
+jobs:
+  smoke:
+    name: URL pública
+    if: vars.PUBLIC_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: ${{ vars.PUBLIC_URL }}
+    steps:
+      # El plan gratuito se duerme tras 15 minutos: la primera petición puede tardar ~1 minuto.
+      - name: Despertar y comprobar /health
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 15 --retry-all-errors --max-time 90 "$URL/health"
+      - name: Un código inexistente da 404
+        run: test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$URL/no-existe-123")" = "404"
+      - name: La documentación responde
+        run: curl --fail --silent --show-error --output /dev/null "$URL/docs"
