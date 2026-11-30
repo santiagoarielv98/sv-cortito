@@ -18,17 +18,17 @@ Cada fase es un PR. Modo _aprender_ (con `/explicame`) en el núcleo y _construi
 Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuando las quiere
 (decidido el 2026-11-29); cada concepto nuevo sigue dejando ADR y nota.
 
-| #   | Fase                                                                               | Modo      | Cómo sabremos que funciona                                                        | Estado           |
-| --- | ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------- | ---------------- |
-| 0   | Decisiones: ADR del stack, README, roadmap                                         | —         | ADR 0001 aceptado                                                                 | Hecho            |
-| 1   | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde                                  | Hecho            |
-| 2   | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado      | Aprender  | ADR 0002 + nota en `docs/aprendizajes/`                                           | Hecho            |
-| 3   | Dominio: `ShortCode`, `Link`, reglas con `Result`                                  | Aprender  | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) | Hecho            |
-| 4   | Persistencia e índices                                                             | Aprender  | Dos altas concurrentes con el mismo alias → una `Conflict`                        | Hecho            |
-| 5   | Redirección y conteo de clics                                                      | Aprender  | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado  | Hecho            |
-| 6   | API y documentación OpenAPI                                                        | Construir | Tests de contrato; `/docs` muestra todos los endpoints                            | Hecho            |
-| 7   | Frontend React                                                                     | Construir | Claro y oscuro revisados; axe sin errores                                         | Hecho            |
-| 8   | Despliegue, README con diagrama, caso de estudio                                   | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min             | Falta despliegue |
+| #   | Fase                                                                               | Modo      | Cómo sabremos que funciona                                                        | Estado |
+| --- | ---------------------------------------------------------------------------------- | --------- | --------------------------------------------------------------------------------- | ------ |
+| 0   | Decisiones: ADR del stack, README, roadmap                                         | —         | ADR 0001 aceptado                                                                 | Hecho  |
+| 1   | Scaffolding: monorepo, tsconfig estricto, lint, Vitest, Compose, CI, `GET /health` | Construir | `docker compose up` → `/health` 200; CI en verde                                  | Hecho  |
+| 2   | Diseño de la redirección: generación de códigos, código HTTP, enlace caducado      | Aprender  | ADR 0002 + nota en `docs/aprendizajes/`                                           | Hecho  |
+| 3   | Dominio: `ShortCode`, `Link`, reglas con `Result`                                  | Aprender  | Tests unitarios de cada regla (URL inválida, caducidad pasada, alias mal formado) | Hecho  |
+| 4   | Persistencia e índices                                                             | Aprender  | Dos altas concurrentes con el mismo alias → una `Conflict`                        | Hecho  |
+| 5   | Redirección y conteo de clics                                                      | Aprender  | 100 redirecciones concurrentes → 100 clics; caducado devuelve el código acordado  | Hecho  |
+| 6   | API y documentación OpenAPI                                                        | Construir | Tests de contrato; `/docs` muestra todos los endpoints                            | Hecho  |
+| 7   | Frontend React                                                                     | Construir | Claro y oscuro revisados; axe sin errores                                         | Hecho  |
+| 8   | Despliegue, README con diagrama, caso de estudio                                   | Construir | Smoke test contra la URL pública; README probado desde cero en <5 min             | Hecho  |
 
 ## Decisiones tomadas (2026-11-29)
 
@@ -46,10 +46,10 @@ Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuand
       ([ADR 0004](adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md)).
 - [x] Despliegue gratuito en Render + Neon preparado: `render.yaml`, smoke test diario y
       [guía](despliegue.md) ([ADR 0005](adr/0005-desplegar-gratis-en-render-y-neon.md)).
-- [ ] Crear las cuentas de Render y Neon y publicar (pasos manuales de la guía).
-- [ ] Variable `PUBLIC_URL` en GitHub para el smoke test.
+- [x] Publicado en <https://sv-cortito.onrender.com> (2026-11-29).
+- [x] Variable `PUBLIC_URL` en GitHub: el smoke test diario pasa contra la URL pública.
 - [ ] Dominio propio (opcional).
-- [ ] Caso de estudio en el portfolio con `/caso-de-estudio`.
+- [x] Caso de estudio en el portfolio (`santiagoarielv/src/content/proyectos/sv-cortito.mdx`).
 
 ## Preguntas abiertas
 

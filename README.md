@@ -3,8 +3,8 @@
 Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas es de tutorial; el
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
-> Estado: **v1 terminada** (crear, redirigir, contar clics, listar). Despliegue gratuito en Render +
-> Neon preparado; pendiente de publicarlo. Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
+> Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
 
 ## Qué hace (v1)
 
