@@ -84,10 +84,10 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.14.9
-      - run: terraform fmt -check -recursive infra
+      - run: terraform fmt -check -recursive infra/aws
       # Sin backend ni credenciales: solo comprueba que la configuración es coherente.
       - run: |
-          for dir in infra/bootstrap infra/app; do
+          for dir in infra/aws/bootstrap infra/aws/app; do
             terraform -chdir="$dir" init -backend=false -input=false
             terraform -chdir="$dir" validate
           done

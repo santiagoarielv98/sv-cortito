@@ -1,5 +1,5 @@
-# Se aplica una sola vez, con estado local: crea el bucket donde vive el estado de infra/app.
-# (El estado de infra/app no puede guardarse en un bucket que crea él mismo.)
+# Se aplica una sola vez, con estado local: crea el bucket donde vive el estado de infra/aws/app.
+# (El estado de infra/aws/app no puede guardarse en un bucket que crea él mismo.)
 
 terraform {
   required_version = ">= 1.10"

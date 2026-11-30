@@ -1,7 +1,8 @@
 # ADR 0004: Desplegar en AWS con ECS Fargate, RDS y CloudFront
 
 - Fecha: 2026-11-29
-- Estado: Aceptada
+- Estado: Aparcada (2026-11-29): preparada en `infra/aws/` pero no aplicada por coste; el
+  despliegue activo es el del [ADR 0005](0005-desplegar-gratis-en-render-y-neon.md)
 
 ## Contexto
 
@@ -14,7 +15,7 @@ OIDC, vuelta atrás probada, logs, una alarma y un presupuesto con aviso
 ## Decisión
 
 **CloudFront → ALB → ECS Fargate (1 tarea ARM) → RDS PostgreSQL**, todo con Terraform en
-`infra/`, y despliegue de la app desde GitHub Actions con OIDC.
+`infra/aws/`, y despliegue de la app desde GitHub Actions con OIDC.
 
 - **CloudFront** da HTTPS desde el primer día sin dominio (`https://dxxxx.cloudfront.net`), sin
   caché (`CachingDisabled`) y reenviando todas las cabeceras (incluida `Authorization`). El dominio

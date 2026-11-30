@@ -3,8 +3,8 @@
 Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas es de tutorial; el
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
-> Estado: **v1 terminada en local** (crear, redirigir, contar clics, listar). Pendiente:
-> despliegue público. Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
+> Estado: **v1 terminada** (crear, redirigir, contar clics, listar). Despliegue gratuito en Render +
+> Neon preparado; pendiente de publicarlo. Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
 
 ## Qué hace (v1)
 
@@ -102,15 +102,29 @@ pnpm dev                  # API en :3000 y Vite en :5173, con recarga
 
 ## Despliegue
 
-AWS con Terraform: CloudFront → ALB → ECS Fargate → RDS PostgreSQL, y despliegue desde GitHub
-Actions con OIDC y vuelta atrás automática. Guía paso a paso en [`docs/despliegue.md`](docs/despliegue.md).
+- **Activo, gratis: Render + Neon.** Render construye este `Dockerfile` (configurado en
+  [`render.yaml`](render.yaml)) y despliega cada commit de `main` con el CI en verde; Neon pone
+  PostgreSQL. Guía en [`docs/despliegue.md`](docs/despliegue.md).
+- **Preparado, no desplegado: AWS** con Terraform (CloudFront → ALB → ECS Fargate → RDS, OIDC y
+  vuelta atrás automática), en [`infra/aws/`](infra/aws/README.md). Validado en cada PR.
+
+## Úsalo tú
+
+El repo está pensado para clonarlo y adaptarlo (licencia [MIT](LICENSE)). No hay nada personal en
+el código: la URL pública, la clave y la base de datos se configuran con variables de entorno.
+
+1. Haz un fork y `docker compose up --build` para probarlo en local.
+2. Para publicarlo gratis, sigue [`docs/despliegue.md`](docs/despliegue.md) con tus cuentas de
+   Render y Neon.
+3. Para AWS, copia `infra/aws/app/terraform.tfvars.example` y pon tu repositorio y tu email.
 
 ## Decisiones
 
 En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monorepo-pnpm.md),
 [códigos y redirección](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md),
 [conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md),
-[despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md). Explicaciones
+[despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md) (aparcado),
+[despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
 
 ## Cómo lo construí

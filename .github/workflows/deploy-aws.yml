@@ -1,15 +1,13 @@
-name: Deploy
+name: Deploy (AWS)
 
-# Despliega main en AWS (ADR 0004). No hace nada hasta que existan la infraestructura y la variable
-# AWS_DEPLOY_ROLE_ARN del repositorio (docs/despliegue.md).
+# Despliega main en AWS (ADR 0004). Solo a mano: el despliegue activo es el de Render (ADR 0005).
+# Necesita la infraestructura de infra/aws y la variable AWS_DEPLOY_ROLE_ARN (infra/aws/README.md).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # Un despliegue cada vez y sin cancelar uno a medias.
 concurrency:
-  group: deploy
+  group: deploy-aws
   cancel-in-progress: false
 
 jobs:

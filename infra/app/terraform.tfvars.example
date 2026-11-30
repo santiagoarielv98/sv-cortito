@@ -1,3 +1,0 @@
-# Copiar a terraform.tfvars (no se sube: lleva tu email).
-alert_email = "tu-email@example.com"
-# monthly_budget_usd = 60
