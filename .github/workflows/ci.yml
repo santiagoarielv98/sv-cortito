@@ -74,3 +74,20 @@ jobs:
           path: test-results/
           retention-days: 7
       - run: docker compose down
+
+  terraform:
+    name: terraform fmt · validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.9
+      - run: terraform fmt -check -recursive infra
+      # Sin backend ni credenciales: solo comprueba que la configuración es coherente.
+      - run: |
+          for dir in infra/bootstrap infra/app; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done

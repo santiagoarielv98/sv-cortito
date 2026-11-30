@@ -1,0 +1,3 @@
+# Copiar a backend.hcl con el bucket que muestra `terraform output` en infra/bootstrap.
+bucket = "sv-cortito-tfstate-123456789012"
+region = "us-east-1"
