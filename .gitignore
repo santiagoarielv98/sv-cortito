@@ -11,6 +11,6 @@ playwright-report
 .terraform/
 *.tfstate
 *.tfstate.*
-infra/app/backend.hcl
+infra/aws/app/backend.hcl
 *.tfvars
 !*.tfvars.example

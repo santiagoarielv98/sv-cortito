@@ -1,6 +1,10 @@
-# Despliegue en AWS
+# Despliegue en AWS (preparado, no desplegado)
 
-> Arquitectura y porqués en el [ADR 0004](adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md).
+> **Estado:** esta infraestructura está escrita y validada en CI (`terraform validate`), pero no
+> está aplicada: el despliegue activo es el gratuito de Render + Neon ([ADR 0005](../../docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
+> [guía](../../docs/despliegue.md)). Es la versión «de empresa» del despliegue.
+
+> Arquitectura y porqués en el [ADR 0004](../../docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md).
 > Coste estimado: ~45-55 USD/mes mientras esté encendido (sin verificar con la calculadora de AWS).
 
 ```
@@ -34,8 +38,8 @@ aws sts get-caller-identity
 ### 1. Bucket para el estado de Terraform
 
 ```powershell
-terraform -chdir=infra/bootstrap init
-terraform -chdir=infra/bootstrap apply
+terraform -chdir=infra/aws/bootstrap init
+terraform -chdir=infra/aws/bootstrap apply
 ```
 
 Anota `state_bucket`. Este paso se hace una sola vez; su estado queda en local.
@@ -43,11 +47,11 @@ Anota `state_bucket`. Este paso se hace una sola vez; su estado queda en local.
 ### 2. Infraestructura
 
 ```powershell
-Copy-Item infra/app/backend.hcl.example infra/app/backend.hcl          # pon el bucket del paso 1
-Copy-Item infra/app/terraform.tfvars.example infra/app/terraform.tfvars  # pon tu email
-terraform -chdir=infra/app init -backend-config=backend.hcl
-terraform -chdir=infra/app plan
-terraform -chdir=infra/app apply
+Copy-Item infra/aws/app/backend.hcl.example infra/aws/app/backend.hcl          # pon el bucket del paso 1
+Copy-Item infra/aws/app/terraform.tfvars.example infra/aws/app/terraform.tfvars  # pon tu email
+terraform -chdir=infra/aws/app init -backend-config=backend.hcl
+terraform -chdir=infra/aws/app plan
+terraform -chdir=infra/aws/app apply
 ```
 
 Tarda unos 15 minutos (RDS y CloudFront son lentos). Después:
@@ -58,8 +62,8 @@ Tarda unos 15 minutos (RDS y CloudFront son lentos). Después:
 ### 3. Variables del repositorio
 
 ```powershell
-gh variable set AWS_DEPLOY_ROLE_ARN --body (terraform -chdir=infra/app output -raw deploy_role_arn)
-gh variable set PUBLIC_URL --body (terraform -chdir=infra/app output -raw public_url)
+gh variable set AWS_DEPLOY_ROLE_ARN --body (terraform -chdir=infra/aws/app output -raw deploy_role_arn)
+gh variable set PUBLIC_URL --body (terraform -chdir=infra/aws/app output -raw public_url)
 gh variable set AWS_REGION --body us-east-1
 ```
 
@@ -69,11 +73,11 @@ Son variables, no secretos: el ARN de un rol no da acceso por sí solo; solo los
 ### 4. Primer despliegue
 
 ```powershell
-gh workflow run deploy.yml
+gh workflow run deploy-aws.yml
 gh run watch
 ```
 
-A partir de aquí, cada merge a `main` despliega solo.
+El workflow solo se ejecuta a mano: así no compite con el despliegue de Render.
 
 ### 5. Entrar en la interfaz
 
@@ -89,14 +93,14 @@ aws ssm get-parameter --with-decryption --name /sv-cortito/admin-api-key --query
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ver logs                           | `aws logs tail /ecs/sv-cortito --follow`                                                                                                                              |
 | Volver a la versión anterior       | Automático si la nueva no pasa `/health`. A mano: `aws ecs update-service --cluster sv-cortito --service sv-cortito --task-definition sv-cortito:<revisión anterior>` |
-| Cambiar la infraestructura         | Editar `infra/app`, `terraform plan`, revisar y `terraform apply`                                                                                                     |
-| Cambiar la clave de administración | `terraform -chdir=infra/app apply -replace=random_password.admin_api_key` y volver a desplegar                                                                        |
+| Cambiar la infraestructura         | Editar `infra/aws/app`, `terraform plan`, revisar y `terraform apply`                                                                                                 |
+| Cambiar la clave de administración | `terraform -chdir=infra/aws/app apply -replace=random_password.admin_api_key` y volver a desplegar                                                                    |
 
 ## Apagarlo todo
 
 RDS tiene protección contra borrado para que no se pierdan datos por error:
 
-1. En `infra/app/database.tf`, `deletion_protection = false` y `terraform apply`.
-2. `terraform -chdir=infra/app destroy` (deja una instantánea final de la base de datos, que
+1. En `infra/aws/app/database.tf`, `deletion_protection = false` y `terraform apply`.
+2. `terraform -chdir=infra/aws/app destroy` (deja una instantánea final de la base de datos, que
    también cuesta: bórrala en la consola si no la quieres).
-3. El bucket del estado (`infra/bootstrap`) tiene `prevent_destroy`: se borra a mano si hace falta.
+3. El bucket del estado (`infra/aws/bootstrap`) tiene `prevent_destroy`: se borra a mano si hace falta.

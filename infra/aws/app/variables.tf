@@ -12,7 +12,6 @@ variable "name" {
 variable "github_repository" {
   description = "Repositorio que puede desplegar por OIDC (propietario/nombre)."
   type        = string
-  default     = "santiagoarielv98/sv-cortito"
 }
 
 variable "alert_email" {
