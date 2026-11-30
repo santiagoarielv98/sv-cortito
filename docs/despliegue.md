@@ -4,13 +4,12 @@
 > los planes gratuitos. La alternativa en AWS (preparada, no desplegada) está en
 > [`infra/aws/`](../infra/aws/README.md).
 
-```
-navegador ──HTTPS──► Render: servicio web (la imagen del Dockerfile)
-                        │  arranca: migraciones → API + interfaz
-                        ▼
-                     Neon: PostgreSQL (AWS us-east-2, se suspende sin uso)
-
-push a main ──► CI en verde ──► Render construye y despliega solo
+```mermaid
+flowchart LR
+    browser([Navegador]) -->|HTTPS| render["Render · servicio web<br/>imagen del Dockerfile<br/>migraciones → API + interfaz"]
+    render --> neon[("Neon · PostgreSQL<br/>AWS us-east-2")]
+    push([push a main]) --> ci{"¿CI en verde?"}
+    ci -->|sí| render
 ```
 
 Funciona igual si clonas el repo: todo lo personal (URL, clave, base de datos) se introduce en los
