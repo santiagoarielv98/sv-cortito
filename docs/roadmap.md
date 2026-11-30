@@ -35,17 +35,20 @@ Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuand
 - **Sin cuentas**: una clave de administración (variable de entorno) protege crear y listar; la
   redirección es pública. Evita que la demo se use para phishing.
 - **Rate limiting en la v3**, junto a la caché: con la creación protegida por clave no corre prisa.
-- **Despliegue**: se puede gastar algo. Si no se puede mantener, queda el repo y se levanta en
-  local.
+- **Despliegue gratuito** (Render + Neon); AWS queda preparado pero sin aplicar.
+- **Licencia MIT**: cualquiera puede clonarlo y adaptarlo; lo personal va en variables de entorno.
 - **Nombres**: repo `sv-cortito`; el nombre público y el dominio se deciden en la fase 8.
 
 ## Fase 8: qué queda
 
 - [x] README con diagrama de arquitectura y de la redirección.
-- [x] Plataforma: AWS con ECS Fargate, RDS y CloudFront ([ADR 0004](adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md)); Terraform en `infra/` y workflow `deploy.yml`.
-- [ ] Aplicar la infraestructura y primer despliegue ([guía](despliegue.md)): necesita un perfil de la CLI de la cuenta personal.
-- [ ] Dominio propio y `PUBLIC_BASE_URL` de producción.
-- [ ] Smoke test contra la URL pública en el CI.
+- [x] AWS (ECS Fargate, RDS, CloudFront) escrito y validado en `infra/aws/`, aparcado por coste
+      ([ADR 0004](adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md)).
+- [x] Despliegue gratuito en Render + Neon preparado: `render.yaml`, smoke test diario y
+      [guía](despliegue.md) ([ADR 0005](adr/0005-desplegar-gratis-en-render-y-neon.md)).
+- [ ] Crear las cuentas de Render y Neon y publicar (pasos manuales de la guía).
+- [ ] Variable `PUBLIC_URL` en GitHub para el smoke test.
+- [ ] Dominio propio (opcional).
 - [ ] Caso de estudio en el portfolio con `/caso-de-estudio`.
 
 ## Preguntas abiertas

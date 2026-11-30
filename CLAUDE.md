@@ -16,6 +16,8 @@ apps/api/src/
 apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
 apps/web/src/      React + Vite por features (session, links) · lib/api.ts · styles/tokens.css
 e2e/               Playwright + axe contra docker compose
+render.yaml        despliegue gratuito activo (Render + Neon, ADR 0005, docs/despliegue.md)
+infra/aws/         Terraform de AWS: preparado y validado en CI, NO aplicado (ADR 0004)
 docs/adr/      decisiones de este repo
 docs/aprendizajes/  una nota por concepto nuevo
 docs/roadmap.md     versiones, fases y preguntas abiertas
@@ -44,6 +46,9 @@ pnpm build                  # build de la web
 - Cada concepto nuevo deja ADR si hay decisión, diagrama en el README y nota en
   `docs/aprendizajes/`.
 - Nada de caché, rate limiting, bot de tráfico ni eventos en la v1 (ver roadmap).
+- **No crear recursos en AWS** (`terraform apply`, `deploy-aws.yml`) sin que Santiago lo pida.
+- Nada personal en el código (licencia MIT, se puede clonar): URLs, claves y repos van por
+  variables de entorno o `*.example`.
 
 ## Convenciones técnicas
 
