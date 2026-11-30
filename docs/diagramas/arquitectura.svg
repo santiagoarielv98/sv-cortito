@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 632" width="512" height="632" role="img" aria-labelledby="titulo desc">
+  <title id="titulo">Arquitectura de sv-cortito</title>
+  <desc id="desc">El navegador llega por HTTPS a un único contenedor con la API en Hono. Dentro, la capa HTTP usa los casos de uso, que usan el dominio. La capa de base de datos implementa el puerto LinkRepository de los casos de uso y guarda los datos en PostgreSQL.</desc>
+  <!--
+    Versión independiente del diagrama del portfolio (santiagoarielv/src/components/diagramas/ArquitecturaCortito.astro).
+    Los colores son los tokens del portfolio escritos a mano: una imagen no puede leer variables CSS de la página.
+    Tiene fondo propio para leerse bien aunque el tema de GitHub no coincida con el del sistema.
+  -->
+  <style>
+    svg { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .fondo { fill: oklch(0.945 0.008 280); }
+    .contenedor { fill: none; stroke: oklch(0.9 0.01 280); stroke-width: 2; stroke-dasharray: 6 5; }
+    .caja { fill: oklch(0.99 0.003 280); stroke: oklch(0.9 0.01 280); stroke-width: 1.5; }
+    .dominio { fill: oklch(0.95 0.035 290); }
+    .titulo { fill: oklch(0.19 0.01 280); font-size: 16px; font-weight: 600; text-anchor: middle; }
+    .codigo { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 15px; }
+    .sub { fill: oklch(0.46 0.018 280); font-size: 14px; text-anchor: middle; }
+    .en-dominio { fill: oklch(0.52 0.2 290); }
+    .etiqueta { fill: oklch(0.46 0.018 280); font-size: 13px; }
+    .linea { fill: none; stroke: oklch(0.46 0.018 280); stroke-width: 1.5; }
+    .discontinua { stroke-dasharray: 5 4; }
+    .punta { fill: oklch(0.46 0.018 280); }
+    @media (prefers-color-scheme: dark) {
+      .fondo { fill: oklch(0.19 0.01 280); }
+      .contenedor { stroke: oklch(0.32 0.016 280); }
+      .caja { fill: oklch(0.225 0.012 280); stroke: oklch(0.32 0.016 280); }
+      .dominio { fill: oklch(0.32 0.09 290); }
+      .titulo { fill: oklch(0.97 0.006 280); }
+      .sub, .etiqueta { fill: oklch(0.72 0.015 280); }
+      .en-dominio { fill: oklch(0.82 0.11 290); }
+      .linea { stroke: oklch(0.72 0.015 280); }
+      .punta { fill: oklch(0.72 0.015 280); }
+    }
+  </style>
+  <defs>
+    <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="punta"/>
+    </marker>
+  </defs>
+
+  <rect x="-16" y="-16" width="512" height="632" rx="20" class="fondo"/>
+
+  <!-- Navegador -->
+  <rect x="150" y="8" width="180" height="44" rx="22" class="caja"/>
+  <text x="240" y="36" class="titulo">Navegador</text>
+  <line x1="240" y1="52" x2="240" y2="104" class="linea" marker-end="url(#flecha)"/>
+  <text x="252" y="82" class="etiqueta">HTTPS</text>
+
+  <!-- Contenedor -->
+  <rect x="8" y="108" width="464" height="388" rx="18" class="contenedor"/>
+  <text x="28" y="134" class="etiqueta">Contenedor · Hono en Node 24</text>
+
+  <!-- infrastructure/http -->
+  <rect x="28" y="148" width="424" height="72" rx="12" class="caja"/>
+  <text x="240" y="176" class="titulo codigo">infrastructure/http</text>
+  <text x="240" y="202" class="sub">/api/links · /:code · /docs · interfaz</text>
+  <line x1="240" y1="220" x2="240" y2="244" class="linea" marker-end="url(#flecha)"/>
+
+  <!-- application -->
+  <rect x="28" y="246" width="424" height="72" rx="12" class="caja"/>
+  <text x="240" y="274" class="titulo codigo">application</text>
+  <text x="240" y="300" class="sub">createLink · resolveLink · listLinks</text>
+  <line x1="240" y1="318" x2="240" y2="342" class="linea" marker-end="url(#flecha)"/>
+
+  <!-- domain: el centro, sin dependencias -->
+  <rect x="98" y="344" width="284" height="60" rx="12" class="dominio"/>
+  <text x="240" y="369" class="titulo codigo en-dominio">domain</text>
+  <text x="240" y="393" class="sub en-dominio">ShortCode · Link · Result</text>
+
+  <!-- infrastructure/database implementa el puerto de application -->
+  <rect x="28" y="420" width="424" height="60" rx="12" class="caja"/>
+  <text x="240" y="445" class="titulo codigo">infrastructure/database</text>
+  <text x="240" y="469" class="sub">implementa LinkRepository con Drizzle</text>
+  <line x1="420" y1="420" x2="420" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
+
+  <!-- PostgreSQL -->
+  <line x1="240" y1="480" x2="240" y2="526" class="linea" marker-end="url(#flecha)"/>
+  <path d="M170,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja"/>
+  <ellipse cx="240" cy="536" rx="70" ry="12" class="caja"/>
+  <text x="240" y="572" class="titulo">PostgreSQL</text>
+</svg>
