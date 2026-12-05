@@ -17,7 +17,8 @@ services:
       timeout: 3s
       retries: 15
 
-  # Caché de enlaces (ADR 0010). Sin volumen: lo que hay se puede volver a leer de Postgres.
+  # Caché de enlaces (ADR 0010). Sin volumen con nombre: todo lo que guarda se puede volver a leer
+  # de Postgres.
   # El puerto publicado es para `pnpm dev` y `pnpm test:integration`, como el de Postgres.
   redis:
     image: redis:8-alpine

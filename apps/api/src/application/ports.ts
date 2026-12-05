@@ -16,6 +16,10 @@ export type ClickCounts = {
 export type LinkRepository = {
   /** Falla con `code-taken` si el código ya existe: la unicidad la decide el almacenamiento. */
   insert(link: Link): Promise<Result<void, 'code-taken'>>;
+  /**
+   * Puede venir de una caché (ADR 0010): entonces `clicks` puede ir hasta un TTL por detrás. La
+   * redirección no lo usa; el listado y las estadísticas leen el contador por otros métodos.
+   */
   findByCode(code: ShortCode): Promise<Link | null>;
   /** Suma uno al contador del enlace y guarda la fila del clic: o las dos cosas o ninguna. */
   recordClick(click: Click): Promise<void>;

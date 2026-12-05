@@ -10,6 +10,8 @@ import { listLinksUseCase } from './application/list-links.ts';
 import { resolveLinkUseCase } from './application/resolve-link.ts';
 import { loadConfig } from './config.ts';
 import { generateShortCode } from './domain/short-code.ts';
+import { cachedLinkRepository } from './infrastructure/cache/cached-link-repository.ts';
+import { createRedisClient } from './infrastructure/cache/redis-client.ts';
 import { createPool, isDatabaseReachable } from './infrastructure/database/pool.ts';
 import { postgresLinkRepository } from './infrastructure/database/postgres-link-repository.ts';
 import { createApp } from './infrastructure/http/app.ts';
@@ -17,7 +19,20 @@ import { createApp } from './infrastructure/http/app.ts';
 const config = loadConfig(process.env);
 const logger = pino({ level: config.logLevel });
 const pool = createPool(config.databaseUrl);
-const links = postgresLinkRepository(drizzle(pool));
+const postgresLinks = postgresLinkRepository(drizzle(pool));
+// ADR 0010: caché solo con Redis configurado y TTL > 0; si no, la API funciona como en la v2.
+const redis =
+  config.redisUrl !== null && config.linkCacheTtlSeconds > 0
+    ? createRedisClient(config.redisUrl, logger)
+    : null;
+// Sin await: si Redis no está, la API arranca igual y la caché empieza a funcionar cuando conecte.
+redis?.connect().catch((error: unknown) => {
+  logger.warn({ err: error }, 'redis connection abandoned, links are read from postgres');
+});
+const links =
+  redis === null
+    ? postgresLinks
+    : cachedLinkRepository({ links: postgresLinks, redis, ttlSeconds: config.linkCacheTtlSeconds, logger });
 const clock = () => new Date();
 
 const app = createApp({
@@ -46,7 +61,9 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'shutting down');
   server.close(() => {
-    void pool.end().then(() => process.exit(0));
+    // close() lanza si el cliente ya está cerrado: solo se llama si sigue abierto (o reintentando).
+    const closeRedis = redis?.isOpen === true ? redis.close() : Promise.resolve();
+    void Promise.all([closeRedis, pool.end()]).then(() => process.exit(0));
   });
 }
 
