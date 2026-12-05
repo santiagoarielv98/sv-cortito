@@ -37,3 +37,13 @@ una spec escrita y sus tickets publicados; no escribes código de la app.
 - Tickets pequeños: cada uno cabe en una sesión nueva y deja el CI en verde.
 - Antes de crear issues, comprueba el repo con `gh repo view --json nameWithOwner`.
 - Devuelve un resumen: ruta de la spec y lista `#n título (bloqueado por …)`.
+
+## Comandos de terminal
+
+Los permisos del bucle (`.claude/settings.json`) solo aceptan comandos que empiecen como su lista
+y deniegan sin preguntar todo lo demás. Por eso:
+
+- Ya estás en la raíz del repo: nada de `git -C <ruta>`, `cd` ni rutas absolutas delante.
+- Nada de `$(...)`, `--repo` ni `-R`: `gh` deduce el repo solo.
+- Un comando por llamada, sin `&&`, `;` ni pipes.
+- Si algo se deniega, no lo reformules para colarlo: dilo en tu informe y sigue con lo demás.

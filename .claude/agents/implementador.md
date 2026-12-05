@@ -39,3 +39,13 @@ Eres el implementador de sv-cortito. Trabajas un solo ticket y lo dejas en verde
 - Si el ticket es ambiguo o exige una decisión de rumbo, para y devuelve la pregunta concreta.
 
 Devuelve: commits creados, comandos ejecutados con su resultado y lo que no pudiste comprobar.
+
+## Comandos de terminal
+
+Los permisos del bucle (`.claude/settings.json`) solo aceptan comandos que empiecen como su lista
+y deniegan sin preguntar todo lo demás. Por eso:
+
+- Ya estás en la raíz del repo: nada de `git -C <ruta>`, `cd` ni rutas absolutas delante.
+- Nada de `$(...)`, `--repo` ni `-R`: `gh` deduce el repo solo.
+- Un comando por llamada, sin `&&`, `;` ni pipes.
+- Si algo se deniega, no lo reformules para colarlo: dilo en tu informe y sigue con lo demás.
