@@ -118,7 +118,8 @@ La demo no tiene visitas reales, así que un bot las simula con una semilla fija
 mismo tráfico. Crea los enlaces `bot-<semilla>-1`, `bot-<semilla>-2`… y les reparte visitas de los
 últimos días con pesos por país, dispositivo y hora. Va en proceso y no por HTTP: usa los mismos
 casos de uso que la redirección con un reloj simulado, que es lo que permite fechar visitas en el
-pasado. Lee `DATABASE_URL` del `.env`, como `db:migrate`.
+pasado. Lee la configuración del `.env`, como `db:migrate`: usa `DATABASE_URL`, pero también exige
+`ADMIN_API_KEY` porque valida la configuración entera de la API.
 
 ```sh
 docker compose up --build -d                  # Postgres y la app en :3000, con las migraciones
