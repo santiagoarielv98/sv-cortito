@@ -1,5 +1,6 @@
 FROM node:24-alpine AS base
-RUN npm install --global pnpm@12.6.0
+# corepack (incluido en Node 24) instala la versión de pnpm fijada en `packageManager`.
+RUN corepack enable
 WORKDIR /repo
 # Primero solo los manifiestos: si no cambian, Docker reutiliza la capa de dependencias.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
