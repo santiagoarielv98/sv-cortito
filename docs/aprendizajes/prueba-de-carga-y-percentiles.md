@@ -1,16 +1,33 @@
-# Prueba de carga y percentiles: la línea base de la redirección
+# Prueba de carga y percentiles: la redirección sin caché y con caché
 
-> 2026-12-05 · v3 · #22 · método fijado en la spec ([`docs/specs/v3.md`](../specs/v3.md),
-> «Protocolo de medición»); sin ADR nuevo: es la referencia contra la que se medirá la caché (#23)
+> 2026-12-05 · v3 · #22 (línea base) y #24 (informe sin caché contra con caché) · método fijado en
+> la spec ([`docs/specs/v3.md`](../specs/v3.md), «Protocolo de medición») · la caché medida es la
+> del [ADR 0010](../adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md), explicada en
+> [cache-aside con Redis](cache-aside-con-redis.md)
 
 ## En pocas palabras
 
-Con 50 usuarios virtuales (VU) pidiendo `GET /:code` sin pausa, la redirección del código de la v2
-aguanta **~1 600 peticiones por segundo con p95 de 36 ms** cuando las visitas se reparten entre
-1 000 enlaces, y **~470 por segundo con p95 de 142 ms** cuando todas van al mismo enlace. 0 % de
-errores en las seis ejecuciones. El enlace caliente rinde unas 3,4 veces menos: la hipótesis es la
-contención en la fila del contador (ADR 0003), pero no se midieron las esperas de bloqueo, así que
-**no está demostrado**. Es la línea base **antes de Redis**.
+**Línea base (#22).** Con 50 usuarios virtuales (VU) pidiendo `GET /:code` sin pausa, la
+redirección del código de la v2 aguanta **~1 600 peticiones por segundo con p95 de 36 ms** cuando
+las visitas se reparten entre 1 000 enlaces, y **~470 por segundo con p95 de 142 ms** cuando todas
+van al mismo enlace. 0 % de errores en las seis ejecuciones. El enlace caliente rinde unas 3,4
+veces menos: la hipótesis es la contención en la fila del contador (ADR 0003), pero no se midieron
+las esperas de bloqueo, así que **no está demostrado**. Es la línea base **antes de Redis**.
+
+**Sin caché contra con caché (#24).** Mismo commit, misma máquina, tres rondas alternadas. La
+caché funcionó (más del 98 % de aciertos en Redis, ningún aviso de fallo), pero **no se puede
+afirmar que mejore la redirección**:
+
+- En `reparto`, las medianas apenas se mueven (1 454 frente a 1 569 req/s; p95 42 frente a 44 ms)
+  y el rango con caché contiene todos los valores sin caché: la diferencia no se distingue del
+  ruido.
+- En `caliente`, la mediana con caché es mejor (457 frente a 399 req/s; p95 142 frente a 168 ms),
+  pero queda casi igual que la línea base de la v2 (468 req/s), y la configuración sin caché salió
+  más lenta que esa línea base sin explicación. No se puede separar «la caché ayuda» de «la tanda
+  sin caché tuvo peor entorno».
+
+Detalle, ejecuciones descartadas y lectura en
+[Informe: sin caché contra con caché](#informe-sin-caché-contra-con-caché-24).
 
 ## Qué es una prueba de carga
 
@@ -232,11 +249,16 @@ escritura a disco, pero no se midió.
 0003 dice que se revisa «si la prueba de carga de la v3 muestra esperas por bloqueo de fila»: esta
 línea base es compatible con ellas, pero no las muestra.
 
-**Qué esperar de la caché (#23)**: Redis solo evitará la `SELECT` por clave primaria de
-`findByCode`; el `UPDATE` y el `INSERT` seguirán yendo a Postgres en cada visita. Expectativa (no
-medida): mejora pequeña en `reparto` y casi nula en `caliente`, donde el cuello sería la fila, no
-la lectura. Si la caché no mejora el caliente, eso refuerza la hipótesis; quitar la contención es
-cosa de la v4 (eventos).
+**Qué esperar de la caché (#23)** (escrito antes de medir): Redis solo evitará la `SELECT` por
+clave primaria de `findByCode`; el `UPDATE` y el `INSERT` seguirán yendo a Postgres en cada
+visita. Expectativa (no medida): mejora pequeña en `reparto` y casi nula en `caliente`, donde el
+cuello sería la fila, no la lectura. Si la caché no mejora el caliente, eso refuerza la hipótesis;
+quitar la contención es cosa de la v4 (eventos).
+
+**Lo que salió (#24)**: en `reparto`, una diferencia que no se distingue del ruido, compatible con
+«mejora pequeña». En `caliente`, la mediana con caché es mejor, pero no se puede separar de una
+tanda sin caché más lenta que la línea base; el experimento no refuerza ni descarta la hipótesis
+de la fila. Ver el [informe](#informe-sin-caché-contra-con-caché-24).
 
 ## Limitaciones
 
@@ -256,6 +278,264 @@ cosa de la v4 (eventos).
   de cada contenedor. La lectura de arriba es una hipótesis por eso.
 - **Configuración por defecto** de Postgres y del pool: no se ajustó nada, a propósito, para medir
   lo que hay.
+
+## Informe: sin caché contra con caché (#24)
+
+### Qué se compara
+
+El mismo commit con dos configuraciones, elegidas con `--env-file` sin tocar `compose.yaml`
+([`carga/README.md`](../../carga/README.md)):
+
+- **Sin caché** ([`carga/sin-cache.env`](../../carga/sin-cache.env), `LINK_CACHE_TTL_SECONDS=0`):
+  con TTL 0, [`main.ts`](../../apps/api/src/main.ts) no crea el cliente de Redis y la aplicación
+  usa directamente el repositorio de Postgres. La redirección hace lo mismo que en la v2: `SELECT`
+  por clave primaria y la transacción `UPDATE` + `INSERT`. El contenedor de Redis sigue levantado
+  (está en `compose.yaml`), pero la API no se conecta.
+- **Con caché** ([`carga/con-cache.env`](../../carga/con-cache.env), `LINK_CACHE_TTL_SECONDS=300`):
+  `findByCode` pasa por el decorador cache-aside del ADR 0010; el clic se sigue escribiendo en
+  Postgres en cada visita.
+
+Protocolo de la spec: 3 rondas alternadas (sin caché, con caché, sin caché…), y en cada bloque
+`reparto` y luego `caliente`. Mismo script, 50 VU, calentamiento de 10 s y medición de 30 s. Cada
+cambio de configuración recrea solo el contenedor de la API; Postgres y Redis siguen corriendo.
+
+### Entorno
+
+| Qué                    | Valor                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Fecha                  | 2026-12-05                                                                                                            |
+| Commit medido          | `868df49` (rama `v3`), misma imagen en todas las ejecuciones                                                          |
+| CPU                    | AMD Ryzen 7 8700F, 8 núcleos / 16 hilos                                                                               |
+| Memoria y CPU visibles | 16 CPU y 16 580 280 320 bytes (~15,4 GiB) visibles para Docker                                                        |
+| Sistema                | Windows 11 Pro 10.0.26300; Docker Engine 29.7.2 (Docker Desktop) sobre WSL2 (kernel 6.6.87.2-microsoft-standard-WSL2) |
+| Imágenes               | `postgres:18-alpine`; `redis:8-alpine` (Redis 8.12.1); `grafana/k6:1.3.0`                                             |
+| Pool de `pg`           | 10 conexiones (por defecto), `connectionTimeoutMillis` 5000                                                           |
+| k6                     | En la **misma máquina** que la API, Postgres y Redis                                                                  |
+
+El código de la app es el de `ac21840`, el último commit de #23: `868df49` solo añade los dos
+`.env` de `carga/` y su README. El entorno es el mismo que el de la línea base de #22.
+
+### Comandos exactos
+
+Desde la raíz del repo, un comando cada vez:
+
+```sh
+docker compose --env-file carga/sin-cache.env up --build --detach --wait
+docker compose exec api printenv LINK_CACHE_TTL_SECONDS          # 0
+docker compose exec redis redis-cli flushall                     # Redis vacío antes de cada bloque sin caché
+docker compose exec db psql -U cortito -d cortito -c "select (select count(*) from links) as links, (select count(*) from clicks) as clicks"
+docker compose exec redis redis-cli dbsize                       # antes y después de cada ejecución
+docker compose --profile carga run --rm --no-deps k6 run --quiet -e PATRON=reparto --summary-export resultados/sin-cache-reparto-1.json redireccion.js
+docker compose --profile carga run --rm --no-deps k6 run --quiet -e PATRON=caliente --summary-export resultados/sin-cache-caliente-1.json redireccion.js
+docker compose --env-file carga/con-cache.env up --build --detach --wait
+docker compose exec api printenv LINK_CACHE_TTL_SECONDS          # 300
+docker compose exec redis redis-cli config resetstat            # pone a 0 keyspace_hits/misses antes de cada bloque con caché
+docker compose --profile carga run --rm --no-deps k6 run --quiet -e PATRON=reparto --summary-export resultados/con-cache-reparto-1.json redireccion.js
+docker compose --profile carga run --rm --no-deps k6 run --quiet -e PATRON=caliente --summary-export resultados/con-cache-caliente-1.json redireccion.js
+docker compose exec redis redis-cli info stats                   # keyspace_hits / keyspace_misses
+docker compose logs api --no-log-prefix                          # buscar level 40/50 ("link cache failing")
+```
+
+Las rondas 2 y 3 repiten lo mismo cambiando el número del fichero.
+
+### Filas, Redis y logs
+
+| Qué                                     | Valor                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Filas al empezar                        | `links` 3 · `clicks` 0                                                                                                   |
+| Filas al acabar (con las descartadas)   | `links` 7 011 · `clicks` 514 241                                                                                         |
+| Tamaño de la BD tras 6 ejecuciones      | 25 MB                                                                                                                    |
+| `dbsize` sin caché                      | 0 antes y 0 después en todas las ejecuciones, también en las descartadas                                                 |
+| `dbsize` con caché (las tres rondas)    | 0 antes de `reparto` → 1 000 después de `reparto` → 1 001 después de `caliente`                                          |
+| Logs de la API en los bloques con caché | 0 líneas de nivel `warn` o `error` (40/50); ningún `link cache failing`, así que ningún `GET` ni `SET` venció los 200 ms |
+
+La base de datos no empezó como la dejó la línea base (1 015 / 70 588 filas). No se sabe por qué
+se vació; la hipótesis es que los tests de integración de #23 truncaron las tablas. Ninguna
+ejecución se descartó por `dbsize`.
+
+Aciertos de Redis (`info stats` tras cada bloque con caché; contadores a 0 antes del bloque con
+`config resetstat`; cada bloque incluye `reparto` y `caliente`, con su `setup()` y calentamiento):
+
+| Ronda | `keyspace_hits` | `keyspace_misses` | Tasa de acierto |
+| ----- | --------------- | ----------------- | --------------- |
+| 1     | 52 232          | 1 039             | 98,0 %          |
+| 2     | 77 037          | 1 032             | 98,7 %          |
+| 3     | 87 047          | 1 032             | 98,8 %          |
+
+Los fallos cuadran con lo esperado: los 1 000 enlaces de `reparto` y el de `caliente` se leen de
+Postgres la primera vez, más unas pocas visitas simultáneas al mismo código que llegan antes de
+que se guarde (por eso pasan de 1 001). **La caché funcionó en todas las ejecuciones con caché**:
+si no mejora algo, no es porque fallara.
+
+### Resultados
+
+Mediana de 3 ejecuciones y, entre paréntesis, el rango (mínimo–máximo). Escenario `medicion`,
+latencias en ms truncadas a dos decimales (como en la línea base), peticiones por segundo =
+`count` / 30. La línea base de la v2 (#22, otra tanda,
+mismo entorno) va como control.
+
+| Escenario    | Configuración       | p50                    | p95                    | p99                    | Peticiones/s              | Errores |
+| ------------ | ------------------- | ---------------------- | ---------------------- | ---------------------- | ------------------------- | ------- |
+| **reparto**  | sin caché           | 33,27 (32,58–33,96)    | 42,46 (41,13–54,70)    | 52,80 (47,87–71,85)    | 1 453,9 (1 346,2–1 469,1) | 0 %     |
+| **reparto**  | con caché           | 30,15 (26,89–35,65)    | 43,61 (32,78–70,50)    | 49,40 (40,42–94,36)    | 1 569,3 (1 238,4–1 804,0) | 0 %     |
+| **reparto**  | línea base v2 (#22) | 30,45 (30,24–32,65)    | 35,88 (35,60–40,32)    | 44,94 (41,03–45,15)    | 1 598,4 (1 501,8–1 607,7) | 0 %     |
+| **caliente** | sin caché           | 121,32 (107,22–122,63) | 167,61 (144,39–174,40) | 196,61 (169,02–212,45) | 398,6 (396,2–451,3)       | 0 %     |
+| **caliente** | con caché           | 105,72 (104,87–112,64) | 142,04 (141,00–152,87) | 167,08 (166,28–178,70) | 457,4 (429,4–463,1)       | 0 %     |
+| **caliente** | línea base v2 (#22) | 103,39 (102,13–104,52) | 141,64 (138,93–141,77) | 165,70 (163,18–167,27) | 468,4 (463,8–474,8)       | 0 %     |
+
+Las 12 ejecuciones válidas tuvieron 0 % de errores con 50 VU: no hizo falta bajar los VU.
+
+<details>
+<summary>Cada ejecución, en el orden en que se lanzaron</summary>
+
+| #   | Ejecución                        | p50      | p95      | p99      | `count` | Peticiones/s | Estado                  |
+| --- | -------------------------------- | -------- | -------- | -------- | ------- | ------------ | ----------------------- |
+| 1   | sin-cache-reparto-1              | 33,96    | 54,70    | 71,85    | 40 386  | 1 346,2      | válida                  |
+| 2   | sin-cache-caliente-1             | 121,32   | 174,40   | 212,45   | 11 885  | 396,2        | válida                  |
+| 3   | con-cache-reparto-1              | 35,65    | 70,50    | 94,36    | 37 153  | 1 238,4      | válida                  |
+| 4   | con-cache-caliente-1             | 105,72   | 142,04   | 167,08   | 13 721  | 457,4        | válida                  |
+| 5   | sin-cache-reparto-2              | 46,44    | 157,21   | 200,68   | 22 966  | 765,5        | **descartada**          |
+| 6   | sin-cache-caliente-2             | 1 138,17 | 2 004,11 | 2 272,75 | 1 365   | 45,5         | **descartada**          |
+| 7   | descartada-sin-cache-caliente-2b | 111,83   | 154,46   | 183,54   | 12 947  | 431,6        | comprobación, no cuenta |
+| 8   | sin-cache-reparto-2r             | 32,58    | 41,13    | 52,80    | 44 072  | 1 469,1      | válida                  |
+| 9   | sin-cache-caliente-2r            | 122,63   | 167,61   | 196,61   | 11 959  | 398,6        | válida                  |
+| 10  | con-cache-reparto-2              | 30,15    | 43,61    | 49,40    | 47 079  | 1 569,3      | válida                  |
+| 11  | con-cache-caliente-2             | 112,64   | 152,87   | 178,70   | 12 883  | 429,4        | válida                  |
+| 12  | sin-cache-reparto-3              | 33,27    | 42,46    | 47,87    | 43 616  | 1 453,9      | válida                  |
+| 13  | sin-cache-caliente-3             | 107,22   | 144,39   | 169,02   | 13 538  | 451,3        | válida                  |
+| 14  | con-cache-reparto-3              | 26,89    | 32,78    | 40,42    | 54 120  | 1 804,0      | válida                  |
+| 15  | con-cache-caliente-3             | 104,87   | 141,00   | 166,28   | 13 894  | 463,1        | válida                  |
+
+Todas con 0 % de errores, también las descartadas. Los JSON están en
+[`carga/resultados/`](../../carga/resultados/) con el nombre de la columna «Ejecución».
+
+Comprobación con la ley de Little (50 / latencia media del JSON): `sin-cache-reparto-3`,
+50 / 0,03429 s ≈ 1 458 req/s, medido 1 453,9; `con-cache-reparto-2`, 50 / 0,03174 s ≈ 1 575,
+medido 1 569,3; `con-cache-caliente-3`, 50 / 0,10797 s ≈ 463, medido 463,1. Cuadra: k6 no se
+saturó.
+
+</details>
+
+### Ejecuciones descartadas
+
+**Qué pasó.** Después de la ronda 1, la ronda 2 sin caché salió muy por debajo de todo lo demás:
+`reparto` a 765,5 req/s con p95 de 157 ms (las otras sin caché: 1 346–1 469 req/s, p95 41–55 ms)
+y `caliente` a 45,5 req/s con p50 de 1,1 s y un máximo de 3,12 s (las otras: 396–451 req/s). Las
+dos con 0 % de errores.
+
+**Qué se comprobó justo después**, sin tocar nada:
+
+- Postgres sin esperas: en `pg_stat_activity` nada en `Lock`, solo los procesos de fondo y una
+  sesión activa. Base de datos de 25 MB.
+- Carga media de la VM de WSL2 ya en reposo: 1,95 / 1,59 / 0,85.
+- Una ejecución de `caliente` inmediata, con la misma configuración
+  (`descartada-sin-cache-caliente-2b.json`): 431,6 req/s y p95 de 154 ms, dentro de lo normal.
+
+**Conclusión**: una perturbación pasajera del entorno, de algo de fuera de los contenedores. No se
+pudo identificar: los comandos para ver la carga de Windows y de cada contenedor (`docker stats`,
+`wmic`) no estaban permitidos en la sesión de medición. Se repitió la ronda completa, en su orden
+(`reparto` y luego `caliente`) y en el mismo hueco de la alternancia, como `sin-cache-*-2r`. La
+comprobación `-2b` no cuenta porque no forma parte de una ronda completa.
+
+**Criterio, decidido después de ver los datos**: se descarta una ejecución si una repetición
+inmediata, sin cambiar nada, da cifras normales; es decir, si la causa es el entorno y no la
+configuración. No estaba escrito antes de medir, y descartar a posteriori puede sesgar un
+resultado. Por eso:
+
+- **Los ficheros siguen en el repo.** Las ejecuciones perturbadas conservan el nombre `-2`
+  (`sin-cache-reparto-2.json`, `sin-cache-caliente-2.json`) porque en la sesión de medición no se
+  podían renombrar ni borrar ficheros. **`-2` está descartada; `-2r` es la válida.**
+- **El descarte va en contra de la caché, no a su favor**: si se usaran las `-2` en lugar de las
+  `-2r`, la mediana sin caché bajaría a 1 346,2 req/s en `reparto` (de 1 453,9) y a 396,2 en
+  `caliente` (de 398,6), y la caché parecería mejor de lo que dice la tabla.
+
+### Por qué la configuración sin caché rinde menos que la línea base de la v2
+
+**Lo medido**: sin caché, la redirección hace lo mismo que en la v2 y aun así rinde menos que la
+línea base en los dos escenarios: `reparto` 1 453,9 frente a 1 598,4 req/s (−9 %) y p95 42,46
+frente a 35,88 ms; `caliente` 398,6 frente a 468,4 req/s (−15 %) y p95 167,61 frente a 141,64 ms.
+Ninguna ejecución sin caché válida llega al mínimo de la línea base (1 469,1 frente a 1 501,8 en
+`reparto`; 451,3 frente a 463,8 en `caliente`).
+
+Entre la línea base (`f89ab89`) y el commit medido (`868df49`), lo que cambia en `apps/` y
+`compose.yaml` es la caché, su configuración, el servicio `redis` en compose y el comentario del
+puerto (`git diff --stat f89ab89 868df49`). Con TTL 0, `main.ts` no crea el cliente de Redis, así
+que el camino de la redirección es el de la v2.
+
+**No está explicado.** Diferencias conocidas, todas hipótesis sin medir:
+
+- **Otro momento de la máquina**: en esta tanda hubo una perturbación demostrada (ronda 2); pudo
+  haber otras más pequeñas que no destacaron.
+- **El contenedor de Redis levantado**, aunque la API no lo use en la configuración sin caché. En
+  la línea base no existía.
+- **La API se recreó entre bloques** (en #22 se levantó una vez): cada bloque empieza con un
+  proceso de Node nuevo. El calentamiento de 10 s debería cubrirlo, pero no se comprobó.
+- **La base de datos partió casi vacía** (3 enlaces, 0 clics, frente a 1 015 / 70 588). En
+  principio favorecería, no perjudicaría.
+
+Consecuencia: la comparación que vale es **sin caché contra con caché dentro de esta tanda**
+(mismas condiciones, alternadas). La línea base dice que esta tanda corrió en un entorno más lento
+que el de #22, no cuánto aporta la caché.
+
+### Interpretación
+
+**Lo medido:**
+
+- **`reparto`**: con caché, la mediana mejora un 7,9 % en req/s (1 569,3 frente a 1 453,9) y un
+  9,4 % en p50 (30,15 frente a 33,27 ms), pero el p95 es un 2,7 % peor (43,61 frente a 42,46). El
+  rango con caché (1 238,4–1 804,0 req/s) contiene los tres valores sin caché, y lo mismo pasa con
+  p50, p95 y p99. Además, las ejecuciones con caché mejoran una tras otra (1 238 → 1 569 → 1 804
+  req/s) y las sin caché también suben de la 1 a la 2r. **Con 3 ejecuciones no se puede afirmar
+  una mejora en `reparto`**: la diferencia queda dentro del ruido.
+- **`caliente`**: con caché, la mediana mejora un 14,8 % en req/s (457,4 frente a 398,6) y un
+  15,3 % en p95 (142,04 frente a 167,61 ms). Los rangos se solapan menos (req/s: 429,4–463,1 con
+  caché frente a 396,2–451,3 sin ella), pero se solapan: `sin-cache-caliente-3` (451,3) supera a
+  `con-cache-caliente-2` (429,4). Y la configuración con caché queda casi igual que la línea base
+  de la v2 (457,4 frente a 468,4 req/s, −2,3 %), mientras que la sin caché queda un 15 % por debajo.
+  **No se puede distinguir «la caché ayuda en caliente» de «la tanda sin caché tuvo peor
+  entorno».** No está demostrado ni lo uno ni lo otro.
+- **El enlace caliente sigue rindiendo unas 3,4–3,6 veces menos que el reparto** en las dos
+  configuraciones (mediana de req/s: 3,6 sin caché, 3,4 con caché, 3,4 en la línea base).
+
+**La hipótesis de partida** (spec y ticket): con 50 VU y 10 conexiones en el pool, lo que más pesa
+es la espera por una conexión, más la transacción `UPDATE` + `INSERT` del clic; la caché solo
+ahorra una `SELECT` por clave primaria, así que la mejora sería pequeña en `reparto` y nula en
+`caliente`.
+
+- En `reparto`, los datos son compatibles con «pequeña»: no se ve una diferencia mayor que el
+  ruido.
+- En `caliente`, los datos no confirman «nula» (la mediana con caché es mejor) ni la desmienten
+  (no se puede separar del entorno). Una explicación posible, **no medida**: la `SELECT` y la
+  transacción del clic piden cada una su conexión al pool (`resolve-link.ts` llama a `findByCode`
+  y luego a `recordClick`); sin la `SELECT`, cada visita pide un turno menos.
+- **No se midió dónde se va el tiempo**: ni la espera por una conexión del pool, ni las esperas
+  de bloqueo (`pg_stat_activity` durante la carga), ni la CPU de cada contenedor. Que el cuello
+  sea el pool o la fila del contador sigue siendo hipótesis.
+- La API escribe una línea de log por petición (~10 MB por bloque), igual en las dos
+  configuraciones. Es un coste que tampoco se midió.
+
+### Siguientes pasos (propuesta, sin código)
+
+- **Más ejecuciones o una máquina dedicada**: 5–10 rondas alternadas, o un entorno sin otras
+  cargas, para separar la señal del ruido. Con 3 rondas en un escritorio compartido, una
+  diferencia del 8–15 % no se distingue.
+- **Muestrear `pg_stat_activity` durante `caliente`** (filas con `wait_event_type = 'Lock'`) para
+  confirmar o descartar la contención en la fila (ADR 0003).
+- **Medir la espera del pool** (por ejemplo, `waitingCount` del pool de `pg` durante la carga) para
+  confirmar o descartar la hipótesis del pool.
+- **v4, clics por eventos**: sacar la escritura de la ruta de la redirección, que es lo que según
+  la hipótesis domina.
+- **El log por petición** como coste a medir, con y sin él.
+
+### Limitaciones añadidas
+
+Además de las de la línea base:
+
+- **Descarte a posteriori**: el criterio se fijó después de ver la ronda perturbada (ver arriba).
+- **La línea base es de otra tanda**: sirve como control del entorno, no para medir la caché.
+- **Tendencia dentro de la tanda**: las ejecuciones de `reparto` con caché mejoran de la 1 a la 3
+  y no se sabe por qué (calentamiento de la máquina, base de datos, otra cosa). La alternancia
+  reparte esa deriva entre configuraciones, pero con 3 rondas no la anula.
 
 ## Preguntas de entrevista (con respuesta)
 
@@ -283,3 +563,20 @@ cosa de la v4 (eventos).
    van a un escenario aparte que no cuenta. Y el `rate` de k6 divide entre la duración total, con
    el `setup()` y el calentamiento; por eso calculo `count` de la submétrica `medicion` entre sus
    30 s.
+6. **«¿La caché mejoró la redirección?»** — No lo puedo afirmar. Funcionó (más del 98 % de
+   aciertos), pero en el reparto la diferencia de medianas, un 8 % en req/s, queda dentro del
+   rango de las ejecuciones sin caché. En el enlace caliente la mediana con caché es un 15 % mejor,
+   pero la configuración sin caché de esa tanda rindió un 15 % menos que la línea base de la v2
+   sin explicación, y la con caché quedó casi igual que esa línea base: no puedo separar el efecto
+   de la caché del entorno. Lo esperable, porque la caché solo quita una `SELECT` por clave
+   primaria y el clic se sigue escribiendo en Postgres en cada visita.
+7. **«¿Cómo trataste una ejecución rara?»** — En una ronda, el reparto salió a la mitad de
+   rendimiento y el caliente a poco más de la décima parte. Antes de tocar nada comprobé Postgres (sin esperas de bloqueo) y la
+   carga de la máquina, y repetí la misma ejecución sin cambiar nada: salió normal. Lo atribuí al
+   entorno, repetí la ronda entera en su sitio de la alternancia y dejé los ficheros originales en
+   el repo. Digo que el criterio lo fijé después de ver los datos, y compruebo hacia dónde empuja
+   el descarte: aquí perjudica a la caché, no la favorece.
+8. **«¿Para qué sirve medir otra vez la línea base si ya la tenías?»** — Como control. Las cifras
+   de carga solo se comparan dentro de la misma tanda, y la línea base dice si la tanda es normal.
+   Aquí no lo era: sin caché rendía menos que la v2 con el mismo código de redirección. Por eso
+   comparo sin caché contra con caché alternadas, y no con caché contra la línea base antigua.
