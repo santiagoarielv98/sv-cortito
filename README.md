@@ -70,7 +70,10 @@ flowchart LR
   [nota](docs/aprendizajes/transaccion-contador-y-fila-de-clic.md)).
 - El dispositivo (`desktop`, `mobile`, `tablet`, `other`) se deduce del `User-Agent`; no se guarda
   ni la IP ni el `User-Agent` completo. El país de las visitas reales queda como desconocido.
-- Las estadísticas y el panel llegan en los siguientes tickets de la v2.
+- `GET /api/links/{code}/stats` lee el contador y las tres agregaciones en una sola transacción
+  `REPEATABLE READ`, y agrupa la hora en UTC
+  ([nota](docs/aprendizajes/niveles-de-aislamiento-y-hora-utc.md)). El panel llega en los
+  siguientes tickets de la v2.
 
 ## Cómo levantarlo
 

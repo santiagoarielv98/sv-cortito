@@ -69,6 +69,7 @@ export function postgresLinkRepository(db: NodePgDatabase): LinkRepository {
     async countClicks(code) {
       // AT TIME ZONE 'UTC': sin él, extract usa la zona horaria de la sesión y la hora cambiaría según
       // quién se conecte.
+      // sql: Drizzle no trae extract (no es el caso del ADR 0001); 'UTC' literal o no casaría con GROUP BY.
       const hour = sql<number>`extract(hour from ${clicks.clickedAt} at time zone 'UTC')::int`;
       const ofLink = eq(clicks.linkCode, code);
       // Una sola foto para las cuatro lecturas: si entra un clic entre medias, el contador no puede ir
