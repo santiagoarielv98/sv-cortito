@@ -41,6 +41,12 @@ describe('toLinkStatsView', () => {
     expect(view.byCountry.map((row) => row.label)).toEqual(['Argentina', 'Desconocido']);
   });
 
+  it('deja el código tal cual si no es un código de región válido', () => {
+    const view = toLinkStatsView({ ...stats, byCountry: [{ country: 'T1', clicks: 1 }] });
+
+    expect(view.byCountry.map((row) => row.label)).toEqual(['T1']);
+  });
+
   it('nombra los dispositivos en español', () => {
     const view = toLinkStatsView({
       ...stats,

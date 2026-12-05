@@ -23,7 +23,12 @@ const countryNames = new Intl.DisplayNames('es', { type: 'region' });
 
 function countryLabel(country: string | null): string {
   if (country === null) return 'Desconocido';
-  return countryNames.of(country) ?? country;
+  // `of` lanza RangeError con códigos mal formados (p. ej. «T1»): se muestra el código tal cual.
+  try {
+    return countryNames.of(country) ?? country;
+  } catch {
+    return country;
+  }
 }
 
 // Cada barra se mide contra el grupo con más clics de su bloque: el mayor ocupa todo el ancho.
