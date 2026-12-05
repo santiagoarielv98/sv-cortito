@@ -1,4 +1,4 @@
-# Entorno local: `docker compose up` levanta la base de datos y la API.
+# Entorno local: `docker compose up` levanta la base de datos, Redis y la API.
 # Las credenciales son solo para local; en producción vienen de variables de entorno.
 services:
   db:
@@ -17,6 +17,18 @@ services:
       timeout: 3s
       retries: 15
 
+  # Caché de enlaces (ADR 0010). Sin volumen: lo que hay se puede volver a leer de Postgres.
+  # El puerto publicado es para `pnpm dev` y `pnpm test:integration`, como el de Postgres.
+  redis:
+    image: redis:8-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   api:
     build: .
     environment:
@@ -25,10 +37,15 @@ services:
       PUBLIC_BASE_URL: http://localhost:3000
       # Ancla YAML: el servicio k6 reutiliza la misma clave sin repetirla.
       ADMIN_API_KEY: &admin-api-key clave-local-de-desarrollo-no-usar-en-produccion
+      REDIS_URL: redis://redis:6379
+      # Con valor por defecto: la prueba de carga lo cambia con `--env-file` sin editar este fichero.
+      LINK_CACHE_TTL_SECONDS: ${LINK_CACHE_TTL_SECONDS:-300}
     ports:
       - '3000:3000'
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']

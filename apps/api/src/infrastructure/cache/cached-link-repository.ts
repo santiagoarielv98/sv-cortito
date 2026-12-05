@@ -1,0 +1,80 @@
+import type { Logger } from 'pino';
+import { z } from 'zod';
+import type { LinkRepository } from '../../application/ports.ts';
+import type { Link } from '../../domain/link.ts';
+import type { ShortCode } from '../../domain/short-code.ts';
+import type { RedisClient } from './redis-client.ts';
+
+// JSON no tiene fechas: sin convertirlas, `isExpired` compararía un string con un Date, daría `false`
+// sin error y un enlace caducado seguiría redirigiendo.
+const isoDate = z.iso.datetime().transform((value) => new Date(value));
+const cachedLinkSchema = z.object({
+  targetUrl: z.string(),
+  createdAt: isoDate,
+  expiresAt: isoDate.nullable(),
+  clicks: z.number().int(),
+});
+
+/** `undefined` si no es JSON: el esquema lo rechaza igual que un JSON con otra forma. */
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+type Dependencies = {
+  links: LinkRepository;
+  redis: RedisClient;
+  ttlSeconds: number;
+  logger: Logger;
+};
+
+/**
+ * Cache-aside sobre `findByCode` (ADR 0010): primero Redis y, si no está, Postgres y se guarda con TTL.
+ * Sin caché negativa (un código que no existe siempre va a Postgres) ni invalidación (los enlaces no
+ * se editan). Si Redis falla, se lee de Postgres: la caché nunca rompe la redirección.
+ */
+export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Dependencies): LinkRepository {
+  async function readCached(code: ShortCode): Promise<Link | null> {
+    let raw: string | null;
+    try {
+      raw = await redis.get(`link:${code}`);
+    } catch (error) {
+      logger.warn({ err: error }, 'link cache read failed');
+      return null;
+    }
+    if (raw === null) return null;
+    const parsed = cachedLinkSchema.safeParse(parseJson(raw));
+    if (!parsed.success) {
+      logger.warn({ code }, 'invalid link in cache, reading from postgres');
+      return null;
+    }
+    return { code, ...parsed.data };
+  }
+
+  async function writeCached(link: Link): Promise<void> {
+    try {
+      await redis.set(`link:${link.code}`, JSON.stringify(link), {
+        expiration: { type: 'EX', value: ttlSeconds },
+      });
+    } catch (error) {
+      logger.warn({ err: error }, 'link cache write failed');
+    }
+  }
+
+  return {
+    // El resto de operaciones van directas a Postgres: el listado y las estadísticas no usan la caché.
+    ...links,
+    async findByCode(code) {
+      // Desconectado: ni se intenta. La caída ya la avisó el cliente una vez (redis-client.ts).
+      if (!redis.isReady) return links.findByCode(code);
+      const cached = await readCached(code);
+      if (cached !== null) return cached;
+      const link = await links.findByCode(code);
+      if (link !== null) await writeCached(link);
+      return link;
+    },
+  };
+}
