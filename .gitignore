@@ -14,3 +14,7 @@ playwright-report
 infra/aws/app/backend.hcl
 *.tfvars
 !*.tfvars.example
+
+# Bucle de agentes: registros locales y ajustes personales de Claude Code
+.claude/bucle/logs/
+.claude/settings.local.json
