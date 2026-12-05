@@ -81,6 +81,13 @@ Cuando no quedan tickets abiertos de `{{VERSION}}`:
 
 - Sin trailers `Co-Authored-By` ni menciones a IA en commits, issues o PRs.
 - No toques AWS, `infra/aws/` ni el portfolio. No leas `.env`.
-- Si algo necesita una decisión de Santiago, no la tomes: `ready-for-human` y `BLOCKED`.
+- Decisiones de producto o técnicas: tómalas tú con la opción más simple que cumpla la spec y
+  los principios, déjalas en un ADR (o en el comentario del issue si son menores) y añádelas a
+  la sección «Decisiones tomadas por los agentes» de `docs/versiones/{{VERSION}}.md`. Santiago
+  las revisa al leer ese resumen antes de mergear. Solo es `ready-for-human` + `BLOCKED` lo que
+  un agente no puede hacer: crear recursos en AWS, gastar dinero, secretos o credenciales, o
+  cambiar `.claude/settings.json`.
+- Un comando por llamada a Bash: sin `&&`, `;` ni pipes. Los permisos solo aceptan una cadena si
+  cada comando que la forma está permitido, así que encadenar hace que se deniegue entera.
 - Tu última línea es exactamente una de: `<promise>CONTINUE</promise>`,
   `<promise>BLOCKED</promise>` o `<promise>COMPLETE</promise>`.

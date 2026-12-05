@@ -23,8 +23,10 @@ una spec escrita y sus tickets publicados; no escribes código de la app.
   de dependencias, con las etiquetas `ready-for-agent`, `enhancement` y la de la versión (`v2`…).
   Cada issue usa la plantilla de `to-tickets` y enlaza la spec. Los bloqueos con
   `gh issue edit <n> --add-blocked-by <m>` o, si falla, la línea `Blocked by: #m`.
-- Si un ticket necesita una decisión que cambia el rumbo (stack, servicio de pago, dato
-  personal), etiquétalo `ready-for-human` y explica en el cuerpo qué hay que decidir.
+- Decide tú lo que cambie el rumbo con la opción más simple que cumpla el roadmap y los
+  principios, y déjalo en la sección «Decisiones» de la spec con la alternativa descartada.
+  Solo es `ready-for-human` lo que un agente no puede hacer: servicios de pago, recursos en AWS,
+  secretos o credenciales.
 
 ## Reglas
 
