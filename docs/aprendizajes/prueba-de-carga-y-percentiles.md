@@ -3,7 +3,8 @@
 > 2026-12-05 · v3 · #22 (línea base) y #24 (informe sin caché contra con caché) · método fijado en
 > la spec ([`docs/specs/v3.md`](../specs/v3.md), «Protocolo de medición») · la caché medida es la
 > del [ADR 0010](../adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md), explicada en
-> [cache-aside con Redis](cache-aside-con-redis.md)
+> [cache-aside con Redis](cache-aside-con-redis.md) · #25 añade la ejecución que provoca el 429
+> ([El límite de visitas](#el-límite-de-visitas-25))
 
 ## En pocas palabras
 
@@ -31,6 +32,11 @@ redirección**:
 
 Detalle, ejecuciones descartadas y lectura en
 [Informe: sin caché contra con caché](#informe-sin-caché-contra-con-caché-24).
+
+**El límite de visitas (#25).** Con límite 100 por minuto, 150 visitas seguidas desde una IP dan
+100 respuestas 302 y 50 respuestas 429 con `Retry-After` válido. Con el límite a 0, la prueba de
+carga sigue dando 0 % de errores (una ejecución por configuración: no es una medición comparable ni
+mide el coste del límite). Ver [El límite de visitas](#el-límite-de-visitas-25).
 
 ## Qué es una prueba de carga
 
@@ -605,6 +611,75 @@ Además de las de la línea base:
   (calentamiento de la máquina, base de datos, otra cosa). La alternancia no reparte esa deriva;
   es otro motivo para no afirmar una mejora.
 
+## El límite de visitas (#25)
+
+El rate limiting de la redirección
+([ADR 0011](../adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md),
+[nota](rate-limiting-con-ventana-fija.md)) añade dos cosas a esta carpeta: una ejecución que
+**provoca** el 429 y la comprobación de que, con el límite a 0, la prueba de carga sigue siendo
+válida. Son demostraciones de que funciona, no mediciones de rendimiento.
+
+### Qué se ejecutó
+
+| Fichero de resultados                  | Configuración                                                         | Script           |
+| -------------------------------------- | --------------------------------------------------------------------- | ---------------- |
+| `limite-1.json`                        | [`carga/limite.env`](../../carga/limite.env): límite 100, TTL 300     | `limite.js`      |
+| `limite-cero-sin-cache-reparto-1.json` | [`carga/sin-cache.env`](../../carga/sin-cache.env): límite 0, TTL 0   | `redireccion.js` |
+| `limite-cero-con-cache-reparto-1.json` | [`carga/con-cache.env`](../../carga/con-cache.env): límite 0, TTL 300 | `redireccion.js` |
+
+Las tres, contra `docker compose` levantado con su fichero (`--env-file`). El código de la API de
+`limite-1` es el de `987d336`, el último commit de #25 que toca `apps/` (los posteriores solo
+añaden `carga/` y docs); de las dos de límite 0 no se anotó el commit ni el entorno. Los JSON están en [`carga/resultados/`](../../carga/resultados/). Comandos y cómo
+leer el resultado, en [`carga/README.md`](../../carga/README.md), «Provocar el límite de visitas».
+
+### El 429 de punta a punta
+
+[`carga/limite.js`](../../carga/limite.js) crea un enlace en `setup()` y hace 150 visitas seguidas
+con 1 VU, desde una sola IP y sin seguir la redirección. Cuenta cada estado en sus propias métricas
+y solo da por buena la ejecución si se cumplen todos los umbrales: ninguna respuesta distinta de
+302 o 429, al menos un 429, como mucho 100 respuestas 302 (más significaría que cruzó un cambio de
+ventana) y todos los 429 con `Retry-After` entero entre 1 y 60.
+
+Resultado de `limite-1.json`, con todos los umbrales en verde:
+
+| Qué                                 | Valor   | Campo del JSON                                                   |
+| ----------------------------------- | ------- | ---------------------------------------------------------------- |
+| Respuestas 302                      | 100     | `visitas_302.count`                                              |
+| Respuestas 429                      | 50      | `visitas_429.count`                                              |
+| 429 con `Retry-After` válido (1–60) | 50      | `visitas_429_con_retry_after.count`, `retry_after_valido.passes` |
+| Otro estado                         | 0       | `visitas_otro_estado.count`                                      |
+| Peticiones fallidas                 | 0 / 151 | `http_req_failed` (`passes` / `passes + fails`)                  |
+| Duración de las 150 visitas         | ~0,44 s | 150 / `iterations.rate` (342,9/s)                                |
+
+- Las 151 peticiones son las 150 visitas más el `POST` del `setup()`.
+- Exactamente el límite (100) pasa y el resto (50) se rechaza: la ejecución cayó entera dentro de
+  una ventana de 60 s, como se pretendía.
+- Después, en Redis había **una sola clave** `ratelimit:<ip>:<inicio de ventana>`, y los logs de la
+  API solo tenían método, ruta, estado y milisegundos de cada petición, **sin la IP**
+  (comprobación del orquestador, no está en el JSON).
+
+### El límite a 0 no rompe la prueba de carga
+
+Los dos ficheros de configuración de la comparación ponen `RATE_LIMIT_PER_MINUTE=0`; sin ellos,
+compose activaría el límite de 600 por minuto y k6, que hace miles de visitas desde una IP,
+recibiría 429. Una ejecución de `reparto` con cada uno:
+
+| Ejecución                       | p50   | p95   | p99   | `count` | Peticiones/s (`count` / 30) | Errores | Claves `ratelimit:*` después |
+| ------------------------------- | ----- | ----- | ----- | ------- | --------------------------- | ------- | ---------------------------- |
+| limite-cero-sin-cache-reparto-1 | 30,67 | 39,76 | 48,66 | 47 108  | 1 570,3                     | 0 %     | no se leyó                   |
+| limite-cero-con-cache-reparto-1 | 25,76 | 30,13 | 33,89 | 56 978  | 1 899,3                     | 0 %     | 0                            |
+
+Escenario `medicion`, latencias en ms truncadas a dos decimales, como en el resto de la nota. Las
+dos son válidas: umbrales en verde, checks al 100 % y `http_req_failed` a 0.
+
+**Cómo leerlas**: es **una sola ejecución por configuración**. Comprueban que con el límite a 0 la
+prueba sigue dando 0 % de errores y que, con caché, no se crea ninguna clave del límite. **No** son
+una medición comparable con la tanda de #24 (otra tanda, una ejecución, sin alternar), así que no
+dicen si la caché mejora ni si el código de #25 es más rápido o más lento. Y **no miden el coste
+del límite**: con el límite a 0 la redirección no llama a Redis para contar. Ese coste (una ida y
+vuelta más a Redis por visita) solo se vería con el límite activo y tan alto que k6 no lo alcance,
+y no se midió.
+
 ## Preguntas de entrevista (con respuesta)
 
 1. **«¿Por qué informas p95 y p99 y no la latencia media?»** — Porque la media esconde la cola:
@@ -652,3 +727,9 @@ Además de las de la línea base:
    de carga solo se comparan dentro de la misma tanda, y la línea base dice si la tanda es normal.
    Aquí no lo era: sin caché rendía menos que la v2 con el mismo código de redirección. Por eso
    comparo sin caché contra con caché alternadas, y no con caché contra la línea base antigua.
+9. **«¿Cómo demostraste que el rate limiting funciona fuera de los tests?»** — Con un script de k6
+   aparte contra compose con el límite a 100: 150 visitas seguidas desde una IP, y la ejecución
+   solo vale si ninguna respuesta es distinta de 302 o 429, hay como mucho 100 redirecciones y
+   todos los 429 traen un `Retry-After` entre 1 y 60. Salieron 100 y 50. Y comprobé lo contrario:
+   con el límite a 0, la prueba de carga normal sigue con 0 % de errores. Lo que no medí es cuánto
+   cuesta el límite activo, porque con el límite a 0 la redirección ni llama a Redis.
