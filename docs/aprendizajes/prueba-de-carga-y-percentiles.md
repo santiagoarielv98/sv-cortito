@@ -33,8 +33,8 @@ ejecuciones de la misma máquina.
 | **Peticiones por segundo** | Cuántas redirecciones completó el servidor por segundo durante la medición. | `count` de `http_reqs{scenario:medicion}` / 30 s |
 | **% de errores**           | Respuestas distintas de 302 (o fallos de red) sobre el total.               | `rate` de `http_req_failed{scenario:medicion}`   |
 
-- `http_req_duration` es el tiempo desde que k6 termina de enviar la petición hasta que recibe la
-  respuesta entera (espera + recepción), sin contar la conexión.
+- `http_req_duration` es envío + espera + recepción de la petición; no incluye DNS, conexión ni
+  TLS.
 - Las peticiones por segundo se calculan a mano con `count / 30` y no con el `rate` del resumen,
   porque ese `rate` divide entre la duración total de la ejecución, que incluye el `setup()` y el
   calentamiento. En `reparto-1`, `http_reqs{scenario:medicion}` tiene `count` 48 230 y `rate`
@@ -135,18 +135,18 @@ El de la spec, sin cambios:
 
 ## Entorno
 
-| Qué                    | Valor                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Fecha                  | 2026-12-05                                                                                                   |
-| Commit medido          | `f89ab89` (rama `v3`). El código de la app es el de la v2 (merge `5bfbf27`); el commit solo añade la prueba. |
-| CPU                    | AMD Ryzen 7 8700F, 8 núcleos / 16 hilos                                                                      |
-| Memoria y CPU visibles | 16 CPU y ~15,4 GiB visibles para Docker                                                                      |
-| Sistema                | Windows 11 Pro 10.0.26300; Docker Desktop 29.7.2 sobre WSL2 (kernel 6.6.87.2-microsoft-standard-WSL2)        |
-| Postgres               | `postgres:18-alpine` de `compose.yaml`, configuración por defecto (`max_connections` 100)                    |
-| Pool de `pg`           | 10 conexiones (por defecto de `pg`), `connectionTimeoutMillis` 5000 (`infrastructure/database/pool.ts`)      |
-| k6                     | `grafana/k6:1.3.0`, en la **misma máquina** que la API y Postgres                                            |
-| Filas al empezar       | `links` 1 015 · `clicks` 70 588                                                                              |
-| Filas al acabar las 6  | `links` 4 018 · `clicks` 316 135                                                                             |
+| Qué                    | Valor                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Fecha                  | 2026-12-05                                                                                                            |
+| Commit medido          | `f89ab89` (rama `v3`). El código de la app es el de la v2 (merge `5bfbf27`); el commit solo añade la prueba.          |
+| CPU                    | AMD Ryzen 7 8700F, 8 núcleos / 16 hilos                                                                               |
+| Memoria y CPU visibles | 16 CPU y ~15,4 GiB visibles para Docker                                                                               |
+| Sistema                | Windows 11 Pro 10.0.26300; Docker Engine 29.7.2 (Docker Desktop) sobre WSL2 (kernel 6.6.87.2-microsoft-standard-WSL2) |
+| Postgres               | `postgres:18-alpine` de `compose.yaml`, configuración por defecto (`max_connections` 100)                             |
+| Pool de `pg`           | 10 conexiones (por defecto de `pg`), `connectionTimeoutMillis` 5000 (`infrastructure/database/pool.ts`)               |
+| k6                     | `grafana/k6:1.3.0`, en la **misma máquina** que la API y Postgres                                                     |
+| Filas al empezar       | `links` 1 015 · `clicks` 70 588                                                                                       |
+| Filas al acabar las 6  | `links` 4 018 · `clicks` 316 135                                                                                      |
 
 La base de datos crece entre ejecuciones: cada ejecución de `reparto` crea 1 000 enlaces, cada una
 de `caliente` uno, y cada redirección inserta un clic.
@@ -198,11 +198,10 @@ Los JSON completos están en [`carga/resultados/`](../../carga/resultados/)
 
 ### Cómo leer los JSON
 
-- `vus_max` sale **100**, no 50: el calentamiento usa el `gracefulStop` por defecto, así que sus
-  VU terminan su última petición mientras arranca la medición. Dura milisegundos y pasa igual en
-  todas las ejecuciones.
+- `vus_max` sale **100**, no 50: k6 reserva VU para el posible solape del `gracefulStop` del
+  calentamiento con la medición. Los VU activos medidos (`vus`) nunca pasaron de 50.
 - Las iteraciones que acaban durante el `gracefulStop` de `medicion` también cuentan en `count`
-  (como mucho 50 de ~48 000): menos del 0,1 %.
+  (como mucho 50): menos del 0,1 % en reparto y del 0,4 % en caliente.
 - En `http_req_failed`, `passes` cuenta las peticiones **fallidas** y `fails` las correctas (son
   los valores verdadero y falso de la métrica). En `thresholds`, `false` significa que el umbral no
   se cruzó: lo correcto.
@@ -219,7 +218,8 @@ diferencia no es ruido.
 **La hipótesis** (no demostrada): la causa es la **contención en la fila del contador**. En
 `caliente` todas las transacciones hacen `UPDATE` de la misma fila; Postgres solo deja a una a la
 vez, y el bloqueo dura hasta el `COMMIT`, así que las escrituras de ese enlace van en fila india.
-En `reparto` cada transacción toca una fila distinta y pueden ir en paralelo. Es justo el coste
+En `reparto` cada transacción toca una fila distinta y pueden ir en paralelo, hasta las 10
+conexiones del pool. Es justo el coste
 que el ADR 0003 aceptó («todos los clics de un enlace popular compiten por la misma fila»).
 
 Una cuenta que encaja con la hipótesis, sin probarla: si las escrituras del enlace caliente
