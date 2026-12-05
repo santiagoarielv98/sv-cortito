@@ -1,5 +1,6 @@
 import { pino } from 'pino';
 import { createLinkUseCase } from '../application/create-link.ts';
+import { getLinkStatsUseCase } from '../application/get-link-stats.ts';
 import { listLinksUseCase } from '../application/list-links.ts';
 import type { LinkRepository } from '../application/ports.ts';
 import { resolveLinkUseCase } from '../application/resolve-link.ts';
@@ -27,6 +28,7 @@ export function buildTestApp({ links, now = () => new Date(), codes = [], isData
     createLink: createLinkUseCase({ links, clock: now, generateCode, ownHost: TEST_BASE_URL.host }),
     resolveLink: resolveLinkUseCase({ links, clock: now }),
     listLinks: listLinksUseCase({ links }),
+    getLinkStats: getLinkStatsUseCase({ links }),
     publicBaseUrl: TEST_BASE_URL,
     adminApiKey: TEST_ADMIN_KEY,
     logger: pino({ level: 'silent' }),

@@ -1,8 +1,12 @@
 import { createRoute, z, type OpenAPIHono } from '@hono/zod-openapi';
 import { bearerAuth } from 'hono/bearer-auth';
 import type { CreateLink, CreateLinkError } from '../../application/create-link.ts';
+import type { GetLinkStats, GetLinkStatsError } from '../../application/get-link-stats.ts';
 import type { ListLinks } from '../../application/list-links.ts';
+import { DEVICE_TYPES } from '../../domain/click.ts';
 import type { Link } from '../../domain/link.ts';
+import { err } from '../../domain/result.ts';
+import { parseShortCode } from '../../domain/short-code.ts';
 import { ErrorSchema, errorBody } from './errors.ts';
 
 const LinkSchema = z
@@ -53,6 +57,44 @@ const createLinkErrors = {
   },
 } as const satisfies Record<CreateLinkError, { status: 400 | 409 | 503; message: string }>;
 
+const LinkStatsSchema = z
+  .object({
+    code: z.string().openapi({ example: 'x7kA9b2' }),
+    totalClicks: z.number().int().nonnegative().openapi({
+      description:
+        'El contador del enlace. Si la suma del desglose es menor, la diferencia son clics sin detalle (anteriores a la v2).',
+    }),
+    byCountry: z
+      .array(
+        z.object({
+          country: z.string().length(2).nullable().openapi({
+            description: 'ISO 3166-1 alfa-2; null si se desconoce.',
+            example: 'AR',
+          }),
+          clicks: z.number().int().positive(),
+        }),
+      )
+      .openapi({ description: 'De más a menos clics; en empate, por país, con el desconocido al final.' }),
+    byDevice: z
+      .array(z.object({ device: z.enum(DEVICE_TYPES), clicks: z.number().int().positive() }))
+      .openapi({ description: 'De más a menos clics; en empate, por dispositivo.' }),
+    byHour: z
+      .array(z.object({ hour: z.number().int().min(0).max(23), clicks: z.number().int().nonnegative() }))
+      .openapi({ description: 'Siempre 24 entradas, de 0 a 23, en UTC; las horas sin clics van con 0.' }),
+  })
+  .openapi('LinkStats');
+
+// El código mal formado lo detecta el borde (no llega al caso de uso), pero se mapea igual.
+type LinkStatsRouteError = GetLinkStatsError | 'invalid-code';
+
+const linkStatsErrors = {
+  'invalid-code': {
+    status: 400,
+    message: 'El código debe tener entre 1 y 32 caracteres: letras, números, guion o guion bajo.',
+  },
+  'not-found': { status: 404, message: 'Este enlace no existe.' },
+} as const satisfies Record<LinkStatsRouteError, { status: 400 | 404; message: string }>;
+
 const errorResponse = (description: string) => ({
   content: { 'application/json': { schema: ErrorSchema } },
   description,
@@ -89,9 +131,30 @@ const listLinksRoute = createRoute({
   },
 });
 
+const linkStatsRoute = createRoute({
+  method: 'get',
+  path: '/api/links/{code}/stats',
+  tags: ['Enlaces'],
+  summary: 'Estadísticas de un enlace: clics por país, dispositivo y hora (UTC)',
+  description: 'No depende de la caducidad: un enlace caducado conserva sus estadísticas.',
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({
+      code: z.string().openapi({ param: { name: 'code', in: 'path' }, example: 'x7kA9b2' }),
+    }),
+  },
+  responses: {
+    200: { content: { 'application/json': { schema: LinkStatsSchema } }, description: 'Estadísticas' },
+    400: errorResponse('El código está mal formado'),
+    401: errorResponse('Falta la clave de administración o no es válida'),
+    404: errorResponse('El enlace no existe'),
+  },
+});
+
 type Dependencies = {
   createLink: CreateLink;
   listLinks: ListLinks;
+  getLinkStats: GetLinkStats;
   publicBaseUrl: URL;
   adminApiKey: string;
 };
@@ -107,15 +170,15 @@ export function registerLinkRoutes(app: OpenAPIHono, deps: Dependencies): void {
   });
 
   const unauthorized = errorBody('unauthorized', 'Falta la clave de administración o no es válida.');
-  app.use(
-    '/api/links',
-    bearerAuth({
-      token: deps.adminApiKey,
-      noAuthenticationHeader: { message: unauthorized },
-      invalidAuthenticationHeader: { message: unauthorized },
-      invalidToken: { message: unauthorized },
-    }),
-  );
+  const requireAdminKey = bearerAuth({
+    token: deps.adminApiKey,
+    noAuthenticationHeader: { message: unauthorized },
+    invalidAuthenticationHeader: { message: unauthorized },
+    invalidToken: { message: unauthorized },
+  });
+  // Las dos: la ruta exacta (crear y listar) y todo lo que cuelga de ella (estadísticas).
+  app.use('/api/links', requireAdminKey);
+  app.use('/api/links/*', requireAdminKey);
 
   app.openAPIRegistry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
@@ -141,5 +204,15 @@ export function registerLinkRoutes(app: OpenAPIHono, deps: Dependencies): void {
   app.openapi(listLinksRoute, async (c) => {
     const links = await deps.listLinks();
     return c.json({ links: links.map(toResponse) }, 200);
+  });
+
+  app.openapi(linkStatsRoute, async (c) => {
+    const code = parseShortCode(c.req.valid('param').code);
+    const result = code === null ? err<LinkStatsRouteError>('invalid-code') : await deps.getLinkStats(code);
+    if (!result.ok) {
+      const { status, message } = linkStatsErrors[result.error];
+      return c.json(errorBody(result.error, message), status);
+    }
+    return c.json(result.value, 200);
   });
 }
