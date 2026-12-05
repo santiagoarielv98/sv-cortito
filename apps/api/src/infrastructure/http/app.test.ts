@@ -141,6 +141,19 @@ describe('GET /:code', () => {
     expect(links.all()[0]?.clicks).toBe(1);
   });
 
+  it('registra el clic con el dispositivo del User-Agent, la hora del reloj y sin país', async () => {
+    const { app, create, links } = setup(['abc1234']);
+    await create({ targetUrl: 'https://example.com/destino' });
+    const android =
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+    await app.request('/abc1234', { headers: { 'User-Agent': android } });
+
+    expect(links.recordedClicks()).toEqual([
+      { code: 'abc1234', clickedAt: now, device: 'mobile', country: null },
+    ]);
+  });
+
   it('responde 404 en HTML si no existe', async () => {
     const { app } = setup();
 

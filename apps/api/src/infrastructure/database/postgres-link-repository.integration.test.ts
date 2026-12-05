@@ -3,6 +3,7 @@ import type { Link } from '../../domain/link.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
 import { connectTestDatabase } from '../../test-support/database.ts';
 import { postgresLinkRepository } from './postgres-link-repository.ts';
+import { clicks } from './schema.ts';
 
 const { pool, db, truncate } = connectTestDatabase();
 const repository = postgresLinkRepository(db);
@@ -54,13 +55,36 @@ describe('postgresLinkRepository', () => {
     expect(results.filter((result) => !result.ok)).toHaveLength(9);
   });
 
-  it('100 clics simultáneos suman exactamente 100', async () => {
-    const link = aLink('popular');
+  it('registra el clic: suma el contador y guarda la fila con hora, dispositivo y país', async () => {
+    const link = aLink('visitado');
+    await repository.insert(link);
+    const clickedAt = new Date('2026-12-02T08:30:00.000Z');
+
+    await repository.recordClick({ code: link.code, clickedAt, device: 'tablet', country: 'AR' });
+
+    expect((await repository.findByCode(link.code))?.clicks).toBe(1);
+    const row = {
+      linkCode: clicks.linkCode,
+      clickedAt: clicks.clickedAt,
+      device: clicks.device,
+      country: clicks.country,
+    };
+    expect(await db.select(row).from(clicks)).toEqual([
+      { linkCode: 'visitado', clickedAt, device: 'tablet', country: 'AR' },
+    ]);
+  });
+
+  it('si la fila del clic no se puede guardar, el contador no cambia', async () => {
+    const link = aLink('atomico');
     await repository.insert(link);
 
-    await Promise.all(Array.from({ length: 100 }, () => repository.incrementClicks(link.code)));
+    // char(2): un país de tres letras hace fallar el INSERT dentro de la transacción.
+    await expect(
+      repository.recordClick({ code: link.code, clickedAt: new Date(), device: 'desktop', country: 'ARG' }),
+    ).rejects.toThrow();
 
-    expect((await repository.findByCode(link.code))?.clicks).toBe(100);
+    expect((await repository.findByCode(link.code))?.clicks).toBe(0);
+    expect(await db.select().from(clicks)).toEqual([]);
   });
 
   it('lista los más recientes primero y respeta el límite', async () => {

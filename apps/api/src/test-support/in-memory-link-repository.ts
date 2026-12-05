@@ -1,10 +1,14 @@
 import type { LinkRepository } from '../application/ports.ts';
+import type { Click } from '../domain/click.ts';
 import type { Link } from '../domain/link.ts';
 import { err, ok } from '../domain/result.ts';
 
+type InMemoryLinkRepository = LinkRepository & { all(): Link[]; recordedClicks(): Click[] };
+
 /** Doble de pruebas con el mismo contrato que el repositorio de Postgres. */
-export function inMemoryLinkRepository(initial: Link[] = []): LinkRepository & { all(): Link[] } {
+export function inMemoryLinkRepository(initial: Link[] = []): InMemoryLinkRepository {
   const byCode = new Map(initial.map((link) => [link.code, link]));
+  const clicks: Click[] = [];
 
   return {
     insert(link) {
@@ -15,9 +19,12 @@ export function inMemoryLinkRepository(initial: Link[] = []): LinkRepository & {
     findByCode(code) {
       return Promise.resolve(byCode.get(code) ?? null);
     },
-    incrementClicks(code) {
-      const link = byCode.get(code);
-      if (link) byCode.set(code, { ...link, clicks: link.clicks + 1 });
+    recordClick(click) {
+      // Como en Postgres (clave ajena): sin enlace no hay ni contador ni fila.
+      const link = byCode.get(click.code);
+      if (link === undefined) return Promise.reject(new Error(`No existe el enlace ${click.code}`));
+      byCode.set(click.code, { ...link, clicks: link.clicks + 1 });
+      clicks.push(click);
       return Promise.resolve();
     },
     listRecent(limit) {
@@ -26,6 +33,9 @@ export function inMemoryLinkRepository(initial: Link[] = []): LinkRepository & {
     },
     all() {
       return [...byCode.values()];
+    },
+    recordedClicks() {
+      return [...clicks];
     },
   };
 }

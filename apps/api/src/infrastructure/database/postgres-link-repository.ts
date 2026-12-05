@@ -4,7 +4,7 @@ import type { LinkRepository } from '../../application/ports.ts';
 import type { Link } from '../../domain/link.ts';
 import { err, ok } from '../../domain/result.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
-import { links } from './schema.ts';
+import { clicks, links } from './schema.ts';
 
 type LinkRow = typeof links.$inferSelect;
 
@@ -44,12 +44,21 @@ export function postgresLinkRepository(db: NodePgDatabase): LinkRepository {
       return row ? toLink(row) : null;
     },
 
-    async incrementClicks(code) {
-      // ADR 0003: la suma la hace Postgres en una sola sentencia; leer, sumar y escribir perdería clics.
-      await db
-        .update(links)
-        .set({ clicks: sql`${links.clicks} + 1` })
-        .where(eq(links.code, code));
+    async recordClick(click) {
+      // ADR 0008: contador y fila en la misma transacción; si falla una sentencia, no queda ninguna.
+      await db.transaction(async (tx) => {
+        // ADR 0003: la suma la hace Postgres en una sola sentencia; leer, sumar y escribir perdería clics.
+        await tx
+          .update(links)
+          .set({ clicks: sql`${links.clicks} + 1` })
+          .where(eq(links.code, click.code));
+        await tx.insert(clicks).values({
+          linkCode: click.code,
+          clickedAt: click.clickedAt,
+          device: click.device,
+          country: click.country,
+        });
+      });
     },
 
     async listRecent(limit) {

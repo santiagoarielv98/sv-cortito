@@ -1,6 +1,17 @@
+import type { ShortCode } from './short-code.ts';
+
 // Lista constante + unión de literales en vez de `enum` (erasableSyntaxOnly).
 export const DEVICE_TYPES = ['desktop', 'mobile', 'tablet', 'other'] as const;
 export type DeviceType = (typeof DEVICE_TYPES)[number];
+
+/** Una redirección contada. Sin IP ni User-Agent completo: no identifica al visitante (ADR 0008). */
+export type Click = {
+  readonly code: ShortCode;
+  readonly clickedAt: Date;
+  readonly device: DeviceType;
+  /** ISO 3166-1 alfa-2, o null si no se conoce (todas las visitas reales en la v2). */
+  readonly country: string | null;
+};
 
 // El orden importa: Googlebot para móvil dice «Android … Mobile» y un iPad antiguo dice «Mobile».
 const BOT_PATTERN = /bot|crawl|spider|slurp|facebookexternalhit|preview/i;

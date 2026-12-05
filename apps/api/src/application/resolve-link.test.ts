@@ -13,6 +13,9 @@ const link: Link = {
   expiresAt: null,
   clicks: 0,
 };
+const iPhone =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const unknownVisit = { userAgent: null, country: null };
 
 function setup(initial: Link[]) {
   const links = inMemoryLinkRepository(initial);
@@ -23,22 +26,32 @@ describe('resolveLink', () => {
   it('devuelve el destino y cuenta el clic', async () => {
     const { links, resolveLink } = setup([link]);
 
-    expect(await resolveLink(code)).toEqual({ ok: true, value: 'https://example.com/' });
-    await resolveLink(code);
+    expect(await resolveLink(code, unknownVisit)).toEqual({ ok: true, value: 'https://example.com/' });
+    await resolveLink(code, unknownVisit);
 
     expect(links.all()[0]?.clicks).toBe(2);
   });
 
-  it('no encuentra un código que no existe', async () => {
-    const { resolveLink } = setup([]);
+  it('registra el clic con la hora del reloj, el dispositivo y el país', async () => {
+    const { links, resolveLink } = setup([link]);
 
-    expect(await resolveLink(code)).toEqual({ ok: false, error: 'not-found' });
+    await resolveLink(code, { userAgent: iPhone, country: 'AR' });
+
+    expect(links.recordedClicks()).toEqual([{ code, clickedAt: now, device: 'mobile', country: 'AR' }]);
+  });
+
+  it('no encuentra un código que no existe', async () => {
+    const { links, resolveLink } = setup([]);
+
+    expect(await resolveLink(code, unknownVisit)).toEqual({ ok: false, error: 'not-found' });
+    expect(links.recordedClicks()).toEqual([]);
   });
 
   it('no redirige ni cuenta un enlace caducado', async () => {
     const { links, resolveLink } = setup([{ ...link, expiresAt: now }]);
 
-    expect(await resolveLink(code)).toEqual({ ok: false, error: 'expired' });
+    expect(await resolveLink(code, unknownVisit)).toEqual({ ok: false, error: 'expired' });
     expect(links.all()[0]?.clicks).toBe(0);
+    expect(links.recordedClicks()).toEqual([]);
   });
 });
