@@ -24,11 +24,18 @@ Un solo contenedor: la API (Hono sobre Node 24) sirve también el build de la in
 Vite). Por dentro, hexagonal ligera: el dominio no sabe nada de HTTP ni de Postgres.
 
 <p align="center">
-  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL.">
+  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL; opcionalmente, la capa de caché implementa el mismo puerto, busca primero en Redis y, si no está, pide el enlace a la capa de base de datos.">
 </p>
 
-Las flechas continuas indican qué capa usa a cuál; la discontinua, que la base de datos implementa
-el puerto que define `application`.
+Las flechas continuas indican qué capa usa a cuál; las discontinuas que suben, que la caché y la
+base de datos implementan el puerto que define `application`. Lo que tiene borde discontinuo es
+opcional: la caché de enlaces en Redis (v3, cache-aside,
+[ADR 0010](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
+[nota](docs/aprendizajes/cache-aside-con-redis.md)). Solo envuelve la lectura del enlace en la
+redirección; el clic se sigue escribiendo en Postgres. Sin `REDIS_URL` o con
+`LINK_CACHE_TTL_SECONDS=0`, `main.ts` no la crea y todo va directo a Postgres, como en la demo de
+Render. Medida con k6, no se puede afirmar que mejore la redirección
+([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)).
 
 Las dependencias se conectan a mano en [`main.ts`](apps/api/src/main.ts) (composition root): los
 tests unitarios usan un repositorio en memoria con el mismo contrato que el de Postgres.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 632" width="512" height="632" role="img" aria-labelledby="titulo desc">
   <title id="titulo">Arquitectura de sv-cortito</title>
-  <desc id="desc">El navegador llega por HTTPS a un único contenedor con la API en Hono. Dentro, la capa HTTP usa los casos de uso, que usan el dominio. La capa de base de datos implementa el puerto LinkRepository de los casos de uso y guarda los datos en PostgreSQL.</desc>
+  <desc id="desc">El navegador llega por HTTPS a un único contenedor con la API en Hono. Dentro, la capa HTTP usa los casos de uso, que usan el dominio. La capa de base de datos implementa el puerto LinkRepository de los casos de uso y guarda los datos en PostgreSQL. Opcionalmente, la capa de caché implementa el mismo puerto, busca primero el enlace en Redis y, si no está, lo pide a la capa de base de datos.</desc>
   <!--
     Versión independiente del diagrama del portfolio (santiagoarielv/src/components/diagramas/ArquitecturaCortito.astro).
     Los colores son los tokens del portfolio escritos a mano: una imagen no puede leer variables CSS de la página.
@@ -19,6 +19,8 @@
     .etiqueta { fill: oklch(0.46 0.018 280); font-size: 13px; }
     .linea { fill: none; stroke: oklch(0.46 0.018 280); stroke-width: 1.5; }
     .discontinua { stroke-dasharray: 5 4; }
+    .opcional { stroke-dasharray: 6 4; }
+    .pequeno { font-size: 13px; }
     .punta { fill: oklch(0.46 0.018 280); }
     @media (prefers-color-scheme: dark) {
       .fondo { fill: oklch(0.19 0.01 280); }
@@ -67,15 +69,28 @@
   <text x="240" y="369" class="titulo codigo en-dominio">domain</text>
   <text x="240" y="393" class="sub en-dominio">ShortCode · Link · Result</text>
 
+  <!-- infrastructure/cache: decorador opcional del puerto (ADR 0010); envuelve a database -->
+  <rect x="28" y="420" width="194" height="60" rx="12" class="caja opcional"/>
+  <text x="125" y="445" class="titulo codigo pequeno">infrastructure/cache</text>
+  <text x="125" y="469" class="sub">cache-aside · opcional</text>
+  <line x1="60" y1="420" x2="60" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
+  <line x1="222" y1="450" x2="252" y2="450" class="linea" marker-end="url(#flecha)"/>
+
   <!-- infrastructure/database implementa el puerto de application -->
-  <rect x="28" y="420" width="424" height="60" rx="12" class="caja"/>
-  <text x="240" y="445" class="titulo codigo">infrastructure/database</text>
-  <text x="240" y="469" class="sub">implementa LinkRepository con Drizzle</text>
+  <rect x="254" y="420" width="198" height="60" rx="12" class="caja"/>
+  <text x="353" y="445" class="titulo codigo pequeno">infrastructure/database</text>
+  <text x="353" y="469" class="sub">LinkRepository · Drizzle</text>
   <line x1="420" y1="420" x2="420" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
 
+  <!-- Redis, opcional -->
+  <line x1="125" y1="480" x2="125" y2="526" class="linea discontinua" marker-end="url(#flecha)"/>
+  <path d="M55,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja opcional"/>
+  <ellipse cx="125" cy="536" rx="70" ry="12" class="caja opcional"/>
+  <text x="125" y="572" class="titulo">Redis</text>
+
   <!-- PostgreSQL -->
-  <line x1="240" y1="480" x2="240" y2="526" class="linea" marker-end="url(#flecha)"/>
-  <path d="M170,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja"/>
-  <ellipse cx="240" cy="536" rx="70" ry="12" class="caja"/>
-  <text x="240" y="572" class="titulo">PostgreSQL</text>
+  <line x1="353" y1="480" x2="353" y2="526" class="linea" marker-end="url(#flecha)"/>
+  <path d="M283,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja"/>
+  <ellipse cx="353" cy="536" rx="70" ry="12" class="caja"/>
+  <text x="353" y="572" class="titulo">PostgreSQL</text>
 </svg>
