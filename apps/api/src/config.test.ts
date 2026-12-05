@@ -17,7 +17,35 @@ describe('loadConfig', () => {
       webDistDir: null,
       redisUrl: null,
       linkCacheTtlSeconds: 300,
+      rateLimitPerMinute: 0,
     });
+  });
+
+  it('RATE_LIMIT_PER_MINUTE activa el límite si hay REDIS_URL', () => {
+    const config = loadConfig({
+      ...validEnv,
+      REDIS_URL: 'redis://localhost:6379',
+      RATE_LIMIT_PER_MINUTE: '100',
+    });
+    expect(config.rateLimitPerMinute).toBe(100);
+  });
+
+  it('no arranca si se pide el límite sin REDIS_URL, en vez de creer que hay protección', () => {
+    expect(() => loadConfig({ ...validEnv, RATE_LIMIT_PER_MINUTE: '100' })).toThrow(
+      /RATE_LIMIT_PER_MINUTE.*REDIS_URL/,
+    );
+  });
+
+  it('RATE_LIMIT_PER_MINUTE a 0 no necesita Redis', () => {
+    expect(loadConfig({ ...validEnv, RATE_LIMIT_PER_MINUTE: '0' }).rateLimitPerMinute).toBe(0);
+  });
+
+  it('falla si RATE_LIMIT_PER_MINUTE no es un entero de 0 en adelante o está vacía', () => {
+    for (const value of ['-1', '1.5', 'cien', '']) {
+      expect(() =>
+        loadConfig({ ...validEnv, REDIS_URL: 'redis://localhost:6379', RATE_LIMIT_PER_MINUTE: value }),
+      ).toThrow(/RATE_LIMIT_PER_MINUTE/);
+    }
   });
 
   it('acepta REDIS_URL con redis:// o rediss://', () => {
