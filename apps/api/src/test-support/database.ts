@@ -11,7 +11,8 @@ export function connectTestDatabase() {
     pool,
     db: drizzle(pool),
     truncate: async () => {
-      await pool.query('truncate table links');
+      // Las dos a la vez: la clave ajena de clicks impide vaciar links sola.
+      await pool.query('truncate table clicks, links');
     },
   };
 }
