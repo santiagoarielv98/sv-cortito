@@ -128,3 +128,9 @@ de cada tarea, un plan por fases con «cómo sabremos que funciona» en cada una
 de cada commit (tipos, lint, tests) y decisiones documentadas como ADRs. Los conceptos nuevos
 (redirección, índices, concurrencia) quedan explicados en `docs/aprendizajes/`. La IA escribe
 rápido; el criterio, la revisión de cada cambio y la responsabilidad sobre el código son míos.
+
+Desde la v2 el proyecto también es un experimento de trabajo con agentes: un equipo de seis
+subagentes (producto, implementación, revisión, datos y rendimiento, QA y documentación) sobre
+las skills de [Matt Pocock](https://github.com/mattpocock/skills) avanza cada versión por tickets
+en su propia rama. Los agentes no mergean a `main`: cada versión llega con un resumen en
+`docs/versiones/` que leo y sé explicar antes de publicarla ([ADR 0007](docs/adr/0007-equipo-de-agentes-con-skills-de-pocock.md)).
