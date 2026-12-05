@@ -36,8 +36,10 @@ docker compose --profile carga run --rm --no-deps k6 run -e PATRON=caliente --su
 ```
 
 `--no-deps` evita que compose toque la app ya levantada. Las rutas son relativas a `/carga`, el
-directorio de trabajo del contenedor. Si la prueba falla, k6 termina con código 99 y la ejecución
-se descarta.
+directorio de trabajo del contenedor. Si falla un umbral, k6 termina con código 99; cualquier
+código distinto de 0 (también un error en `setup()`) descarta la ejecución. `--summary-export`
+escribe el JSON aunque la ejecución no sea válida: bórralo o renómbralo para que no parezca una
+medición.
 
 La imagen de k6 corre con un usuario sin privilegios (uid 12345). Con Docker Desktop (Windows,
 macOS) puede escribir en `resultados/` sin más. En Docker sobre Linux la carpeta montada conserva
@@ -52,6 +54,11 @@ como tu usuario.
 - Porcentaje de errores: `http_req_failed{scenario:medicion}` (debe ser 0). En el JSON de
   `--summary-export`, `passes` cuenta las peticiones fallidas y `fails` las correctas: son los
   valores verdadero y falso de la métrica, no aciertos y errores.
+- En `thresholds` del JSON, `false` significa que el umbral **no** se cruzó: es lo correcto.
 
 Cada ejecución crea enlaces y cada redirección inserta un clic: la base de datos crece entre
-ejecuciones. Anota las filas de `links` y `clicks` al empezar.
+ejecuciones. Anota las filas de `links` y `clicks` al empezar:
+
+```
+docker compose exec db psql -U cortito -d cortito -c "select (select count(*) from links) as links, (select count(*) from clicks) as clicks"
+```
