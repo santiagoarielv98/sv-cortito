@@ -37,7 +37,7 @@ sequenceDiagram
     participant C as sv-cortito
     participant D as destino.com
     N->>C: GET /x7k
-    Note over C: busca x7k · ¿caducó? · clicks + 1
+    Note over C: busca x7k · ¿caducó? · registra el clic
     C-->>N: 302 Location: destino · Cache-Control: no-store
     N->>D: GET /
 ```
@@ -48,6 +48,29 @@ sequenceDiagram
   caducar.
 - El clic se suma con `UPDATE … SET clicks = clicks + 1`: con visitas simultáneas no se pierde
   ninguno.
+
+## Flujo de un clic (v2, en curso)
+
+```mermaid
+flowchart LR
+    R["GET /x7k<br/>(User-Agent)"] --> U["resolveLink<br/>dispositivo + hora del reloj"]
+    U --> T
+    subgraph T["Una transacción en PostgreSQL"]
+        direction TB
+        C["links.clicks + 1"]
+        F["fila en clicks<br/>hora · dispositivo · país"]
+    end
+    T --> S["Estadísticas<br/>por país, dispositivo y hora"]
+    S --> P["Panel de analíticas"]
+```
+
+- El contador y la fila de clic se escriben en la misma transacción: o los dos o ninguno, así el
+  total y el desglose cuadran aunque lleguen 100 visitas a la vez
+  ([ADR 0008](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
+  [nota](docs/aprendizajes/transaccion-contador-y-fila-de-clic.md)).
+- El dispositivo (`desktop`, `mobile`, `tablet`, `other`) se deduce del `User-Agent`; no se guarda
+  ni la IP ni el `User-Agent` completo. El país de las visitas reales queda como desconocido.
+- Las estadísticas y el panel llegan en los siguientes tickets de la v2.
 
 ## Cómo levantarlo
 
@@ -86,12 +109,12 @@ pnpm dev                       # API en :3000 y Vite en :5173, con recarga
 
 ## Cómo sabremos que funciona
 
-| Comprobación           | Comando                                   | Qué demuestra                                                                                                                                           |
-| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 73 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401) |
-| 9 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 clics simultáneos → exactamente 100                                          |
-| 8 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
-| CI                     | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
+| Comprobación            | Comando                                   | Qué demuestra                                                                                                                                           |
+| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 93 tests unitarios      | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401) |
+| 11 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic                 |
+| 8 tests E2E             | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
+| CI                      | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
 
 ## Despliegue
 
@@ -117,7 +140,8 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [códigos y redirección](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md),
 [conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md),
 [despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md) (aparcado),
-[despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md). Explicaciones
+[despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
+[tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
 
 ## Cómo lo construí
