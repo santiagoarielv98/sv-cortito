@@ -12,7 +12,7 @@ datos, y la rellena ella misma cuando falla. Solo afecta a la **lectura** del en
 sigue escribiendo en Postgres en cada visita. Si Redis falla, se lee de Postgres y la redirección
 sigue funcionando.
 
-Medido con k6 (#24): la caché acertó más del 98 % de las lecturas, pero **no se puede afirmar que
+Medido con k6 (#24): la caché acertó el 98,0–98,8 % de las lecturas en las que se midió, pero **no se puede afirmar que
 mejore la redirección** con los datos que hay
 ([informe](prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)).
 
@@ -63,8 +63,9 @@ flowchart TD
   se lee de Postgres y se sobrescribe.
 - **Guardar sin esperar**: tras leer de Postgres, el `SET` se lanza con `void` y la visita no lo
   espera. Un `SET` lento no frena la redirección; a cambio, varias visitas simultáneas al mismo
-  código pueden llegar antes de que se guarde y leer también de Postgres (se vio en la medición:
-  1 032–1 039 fallos por bloque frente a los 1 001 enlaces).
+  código pueden llegar antes de que se guarde y leer también de Postgres. Es la explicación
+  probable, no comprobada, de los fallos de más en la medición: 1 032 por bloque frente a 1 001
+  enlaces en las rondas 2 y 3, y 1 039 frente a 1 000 en la ronda 1, que solo cubre `reparto`.
 - **El clic no cambia**: `resolveLink` sigue comprobando la caducidad con su reloj (un enlace en
   caché responde 410 a su hora) y sigue registrando el clic en Postgres con la transacción
   `UPDATE` + `INSERT` ([nota](transaccion-contador-y-fila-de-clic.md)).
@@ -127,14 +128,16 @@ Informe completo en
 [prueba de carga y percentiles](prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24).
 Mismo commit y máquina, 3 rondas alternadas, 50 VU:
 
-- La caché **funcionó**: 98,0–98,8 % de aciertos, ningún aviso de fallo, `dbsize` 1 000 tras
-  `reparto` y 1 001 tras `caliente`.
+- La caché **funcionó donde se midió**: 98,7 y 98,8 % de aciertos en los bloques completos de las
+  rondas 2 y 3, y 98,0 % en `reparto` de la ronda 1 (de su `caliente` no se leyeron los
+  contadores); ningún aviso de fallo; `dbsize` 1 000 tras `reparto` y 1 001 tras `caliente`.
 - En `reparto` (1 000 enlaces), mediana de 1 569,3 req/s con caché frente a 1 453,9 sin ella, pero
   el rango con caché (1 238,4–1 804,0) contiene todos los valores sin caché: **diferencia dentro
   del ruido**.
 - En `caliente` (un enlace), mediana de 457,4 frente a 398,6 req/s, pero la configuración sin
-  caché quedó por debajo de la línea base de la v2 (468,4) sin explicación: **no se puede separar
-  el efecto de la caché del entorno**.
+  caché quedó por debajo de la línea base de la v2 (468,4) sin explicación, y la configuración con
+  caché corrió siempre después de la sin caché: **no se puede separar el efecto de la caché del
+  entorno**.
 
 Es lo que cabe esperar al quitar una `SELECT` por clave primaria de una petición que además espera
 turno en el pool y escribe una transacción, aunque dónde se va el tiempo tampoco se midió.
