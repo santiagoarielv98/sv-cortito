@@ -53,6 +53,11 @@ el `UPDATE` del contador, que se mantiene.**
   un dato que puede identificar al visitante.
 - **Librería de análisis de `User-Agent`**: más precisa, pero es una dependencia nueva para cuatro
   categorías.
+- **Índice cubriente `(link_code) INCLUDE (clicked_at, device, country)`** (medido en #20): las
+  estadísticas no tocarían la tabla (`Index Only Scan`), y el enlace más popular baja de 947 a 100
+  páginas leídas, pero el índice ocupa 6,3 veces más y lo paga cada redirección. Se mantiene
+  `(link_code)`; se revisa en la v3 con las pruebas de carga
+  ([nota](../aprendizajes/explain-de-las-agregaciones.md)).
 
 ## Consecuencias
 
