@@ -108,7 +108,8 @@ export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Depen
       const cached = await readCached(code);
       if (cached !== null) return cached;
       const link = await links.findByCode(code);
-      if (link !== null) await writeCached(link);
+      // Sin await: la visita no espera a que se guarde en caché. writeCached captura sus errores.
+      if (link !== null) void writeCached(link);
       return link;
     },
   };

@@ -35,6 +35,15 @@ function aLink(code: string, overrides: Partial<Link> = {}): Link {
   };
 }
 
+/** La escritura en caché no se espera: se sondea la clave un momento antes de comprobarla. */
+async function waitForKey(key: string): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if ((await redis.exists(key)) === 1) return;
+    await sleep(10);
+  }
+  throw new Error(`${key} no llegó a Redis`);
+}
+
 beforeAll(connect);
 beforeEach(async () => {
   await truncate();
@@ -51,6 +60,7 @@ describe('cachedLinkRepository', () => {
     await postgresLinks.insert(link);
 
     expect(await cachedLinks.findByCode(link.code)).toEqual(link);
+    await waitForKey('link:cacheado');
     const ttl = await redis.ttl('link:cacheado');
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(TTL_SECONDS);
@@ -100,7 +110,7 @@ describe('redirección con la caché', () => {
     const before = await app.request('/caduca');
     expect(before.status).toBe(302);
     expect(before.headers.get('Cache-Control')).toBe('no-store');
-    expect(await redis.exists('link:caduca')).toBe(1);
+    await waitForKey('link:caduca');
     const fromCache = await cachedLinks.findByCode('caduca' as ShortCode);
     expect(fromCache?.expiresAt).toBeInstanceOf(Date);
     expect(fromCache?.expiresAt).toEqual(expiresAt);
@@ -120,7 +130,7 @@ describe('redirección con la caché', () => {
     const app = buildTestApp({ links: cachedLinks });
     // Una primera búsqueda deja el enlace en Redis: las 100 visitas lo leen de la caché.
     await cachedLinks.findByCode('popular' as ShortCode);
-    expect(await redis.exists('link:popular')).toBe(1);
+    await waitForKey('link:popular');
 
     const responses = await Promise.all(Array.from({ length: 100 }, async () => app.request('/popular')));
 
@@ -152,6 +162,7 @@ describe('redirección con la caché', () => {
       expect(res.status).toBe(302);
       expect(elapsedMs).toBeLessThan(500);
       expect((await postgresLinks.findByCode('sinredis' as ShortCode))?.clicks).toBe(1);
+      expect((await app.request('/health')).status).toBe(200);
     } finally {
       dead.close();
     }
@@ -180,7 +191,8 @@ describe('redirección con la caché', () => {
       const elapsedMs = performance.now() - startedAt;
 
       expect(res.status).toBe(302);
-      expect(elapsedMs).toBeLessThan(500);
+      // Una sola espera de 200 ms (la lectura): la escritura en caché tras el fallo no se espera.
+      expect(elapsedMs).toBeLessThan(400);
       expect((await postgresLinks.findByCode('colgado' as ShortCode))?.clicks).toBe(1);
     } finally {
       hung.close();

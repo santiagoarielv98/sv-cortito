@@ -24,7 +24,7 @@ infraestructura y Redis opcional.**
 - **Decorador**
   ([`cached-link-repository.ts`](../../apps/api/src/infrastructure/cache/cached-link-repository.ts)):
   envuelve solo `findByCode`. Busca `link:<código>` en Redis; si está, lo devuelve; si no, lo lee
-  de Postgres y, si existe, lo guarda con `SET … EX <TTL>`. El resto de métodos delegan sin
+  de Postgres y, si existe, lo guarda con `SET … EX <TTL>` sin que la visita espere a esa escritura. El resto de métodos delegan sin
   cambios. El caso de uso `resolveLink` **no cambia**: sigue comprobando la caducidad con el reloj
   inyectado (por eso un enlace caducado en caché responde 410 a su hora) y sigue registrando el clic
   en Postgres.
