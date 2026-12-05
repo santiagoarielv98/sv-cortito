@@ -112,6 +112,39 @@ pnpm --filter @sv-cortito/api db:migrate
 pnpm dev                       # API en :3000 y Vite en :5173, con recarga
 ```
 
+### Tráfico de prueba con el bot
+
+La demo no tiene visitas reales, así que un bot las simula con una semilla fija: misma semilla,
+mismo tráfico. Crea los enlaces `bot-<semilla>-1`, `bot-<semilla>-2`… y les reparte visitas de los
+últimos días con pesos por país, dispositivo y hora. Va en proceso y no por HTTP: usa los mismos
+casos de uso que la redirección con un reloj simulado, que es lo que permite fechar visitas en el
+pasado. Lee `DATABASE_URL` del `.env`, como `db:migrate`.
+
+```sh
+docker compose up --build -d                  # Postgres y la app en :3000, con las migraciones
+pnpm --filter @sv-cortito/api bot --seed 42   # 5 enlaces y 500 clics de los últimos 7 días
+```
+
+Al terminar imprime, por enlace, los clics por país, dispositivo y hora UTC. Para comprobarlo en
+el panel, abre <http://localhost:3000>, introduce la clave y pulsa «Ver analíticas» en un enlace
+`bot-42-…`: los números son los mismos que imprimió el bot.
+
+Opciones (todas opcionales):
+
+- `--seed 42`: semilla del generador; también forma parte del alias.
+- `--links 5`: enlaces que crea. Los clics se reparten con pesos 1, 1/2, 1/3…: el primero recibe
+  muchos y el último pocos, como pasa con los enlaces de verdad.
+- `--clicks 500`: clics en total.
+- `--days 7`: días completos hacia atrás (UTC) por los que se reparten los clics.
+- `--countries ES=35,AR=25,MX=20,US=12,DE=8`: pesos por país, con códigos ISO de dos letras.
+- `--devices desktop=35,mobile=55,tablet=8,other=2`: pesos por dispositivo; el que no aparece
+  queda con 0.
+- `--hours 1,1,1,…`: 24 pesos separados por comas, de las 00 a las 23 UTC (por defecto, un valle
+  de madrugada y un pico por la tarde-noche).
+
+Si los enlaces de esa semilla ya existen, el bot no escribe nada y termina con error: usa otra
+semilla o vacía la base de datos con `docker compose down -v`.
+
 ## Cómo sabremos que funciona
 
 | Comprobación            | Comando                                   | Qué demuestra                                                                                                                                           |
