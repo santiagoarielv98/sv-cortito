@@ -17,6 +17,8 @@ objetivo de este es **medir, optimizar y demostrarlo con números**.
 - **v2**: guarda cada clic con su hora, dispositivo y país (sin IP ni `User-Agent` completo) y
   muestra por enlace un panel de analíticas por país, dispositivo y hora UTC.
 - **v2**: un bot reproducible genera tráfico de prueba con una distribución conocida.
+- **v3** (en la rama `v3`): límite opcional de visitas por minuto y cliente a la redirección; quien
+  lo supera recibe `429` con `Retry-After` y una página en español.
 
 ## Arquitectura
 
@@ -24,18 +26,29 @@ Un solo contenedor: la API (Hono sobre Node 24) sirve también el build de la in
 Vite). Por dentro, hexagonal ligera: el dominio no sabe nada de HTTP ni de Postgres.
 
 <p align="center">
-  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL; opcionalmente, la capa de caché implementa el mismo puerto, busca primero en Redis y, si no está, pide el enlace a la capa de base de datos.">
+  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL; opcionalmente, la capa de caché implementa el mismo puerto, busca primero en Redis y, si no está, pide el enlace a la capa de base de datos; también opcional, la capa HTTP usa el límite de visitas de la redirección, que cuenta las visitas de cada cliente en Redis.">
 </p>
 
-Las flechas continuas indican qué capa usa a cuál (también la de la caché a Redis); las
-discontinuas, que la caché y la base de datos implementan el puerto que define `application`. Lo
-que tiene borde discontinuo es opcional: la caché de enlaces en Redis (v3, cache-aside,
+Las flechas continuas indican qué capa usa a cuál (también la de la caché y la del límite a
+Redis); las discontinuas, que la caché y la base de datos implementan el puerto que define
+`application`. Lo que tiene borde discontinuo es opcional.
+
+La caché de enlaces en Redis (v3, cache-aside,
 [ADR 0010](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
 [nota](docs/aprendizajes/cache-aside-con-redis.md)). Solo envuelve la lectura del enlace en la
 redirección; el clic se sigue escribiendo en Postgres. Sin `REDIS_URL` o con
 `LINK_CACHE_TTL_SECONDS=0`, `main.ts` no la crea y todo va directo a Postgres, como en la demo de
 Render. Medida con k6, no se puede afirmar que mejore la redirección
 ([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)).
+
+El límite de visitas de la redirección (v3, ventana fija de 60 s,
+[ADR 0011](docs/adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md),
+[nota](docs/aprendizajes/rate-limiting-con-ventana-fija.md)) cuenta las visitas de cada IP en Redis
+dentro del handler de `/:code`, antes de validar el código; al pasarse responde `429` con
+`Retry-After` y no cuenta el clic. El resto de rutas no lo usa. Viene desactivado
+(`RATE_LIMIT_PER_MINUTE=0`): detrás del proxy de Render todas las visitas llegarían con la IP del
+proxy ([aviso](docs/despliegue.md#límite-de-visitas-no-activarlo-detrás-de-un-proxy)). Si Redis
+falla, la caché y el límite se saltan y la redirección sigue.
 
 Las dependencias se conectan a mano en [`main.ts`](apps/api/src/main.ts) (composition root): los
 tests unitarios usan un repositorio en memoria con el mismo contrato que el de Postgres.
@@ -48,7 +61,7 @@ sequenceDiagram
     participant C as sv-cortito
     participant D as destino.com
     N->>C: GET /x7k
-    Note over C: busca x7k · ¿caducó? · registra el clic
+    Note over C: ¿límite por IP? (opcional, 429) · busca x7k · ¿caducó? · registra el clic
     C-->>N: 302 Location: destino · Cache-Control: no-store
     N->>D: GET /
 ```
@@ -196,7 +209,9 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md) (aparcado),
 [despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
 [tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
-[bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md). Explicaciones
+[bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md),
+[caché en Redis](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
+[límite de visitas](docs/adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/); resumen de cada versión en
 [`docs/versiones/`](docs/versiones/).
 
