@@ -69,9 +69,7 @@ export function LinksPanel({ apiKey, onUnauthorized }: Props) {
             {list.error.message}
           </p>
         )}
-        {list.status === 'loaded' && (
-          <LinksTable links={list.links} openStatsCode={statsCode} onShowStats={showStats} />
-        )}
+        {list.status === 'loaded' && <LinksTable links={list.links} onShowStats={showStats} />}
       </section>
 
       {statsCode !== null && (

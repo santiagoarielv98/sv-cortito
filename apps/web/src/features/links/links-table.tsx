@@ -11,12 +11,10 @@ function formatExpiry(expiresAt: string | null, now: Date): string {
 
 type Props = {
   links: Link[];
-  /** Código del enlace cuyas analíticas están abiertas, o null. */
-  openStatsCode: string | null;
   onShowStats: (code: string, trigger: HTMLButtonElement) => void;
 };
 
-export function LinksTable({ links, openStatsCode, onShowStats }: Props) {
+export function LinksTable({ links, onShowStats }: Props) {
   if (links.length === 0) {
     return <p className="muted">Todavía no hay enlaces. Crea el primero arriba.</p>;
   }
@@ -56,7 +54,6 @@ export function LinksTable({ links, openStatsCode, onShowStats }: Props) {
                   type="button"
                   className="button button-ghost button-small"
                   aria-label={`Ver analíticas de /${link.code}`}
-                  aria-expanded={openStatsCode === link.code}
                   onClick={(event) => {
                     onShowStats(link.code, event.currentTarget);
                   }}
