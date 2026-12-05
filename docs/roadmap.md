@@ -1,7 +1,7 @@
 # Roadmap · sv-cortito
 
-> v1 · 2026-11-29 · v2 · 2026-12-05 (pendiente de merge). Acortador de enlaces con analíticas. Lo
-> que lo hace serio: medir, optimizar y demostrarlo con números.
+> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 (pendiente de merge). Acortador de enlaces
+> con analíticas. Lo que lo hace serio: medir, optimizar y demostrarlo con números.
 
 ## Versiones
 
@@ -53,7 +53,7 @@ Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuand
 
 ## v2: estado
 
-Completada en la rama `v2`, **pendiente de merge** (PR #15). Spec en [`specs/v2.md`](specs/v2.md)
+Completada y mergeada en `main` (PR #15). Spec en [`specs/v2.md`](specs/v2.md)
 y resumen para revisarla en [`versiones/v2.md`](versiones/v2.md). Tickets #16–#21 cerrados; gate
 completo en verde el 2026-12-05 (149 unitarios, 20 de integración, 12 e2e).
 
@@ -71,6 +71,30 @@ completo en verde el 2026-12-05 (149 unitarios, 20 de integración, 12 e2e).
 Quedó fuera (spec, «Fuera de alcance»): país de las visitas reales, filtros por fechas, panel
 global, caché y k6 (v3), clics por eventos (v4) y ejecutar el bot contra producción.
 
+## v3: estado
+
+Completada en la rama `v3`, **pendiente de merge** (PR #26). Spec en [`specs/v3.md`](specs/v3.md)
+y resumen para revisarla en [`versiones/v3.md`](versiones/v3.md). Tickets #22–#25 cerrados; gate
+completo en verde el 2026-12-05 (165 unitarios, 36 de integración, 12 e2e).
+
+- [x] Prueba de carga con k6 en compose (`carga/`) y línea base de la v2 medida antes de Redis
+      ([nota](aprendizajes/prueba-de-carga-y-percentiles.md)).
+- [x] Caché de enlaces en Redis, opcional y con fallo abierto
+      ([ADR 0010](adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md)).
+- [x] Informe sin caché contra con caché en el mismo entorno, con p95 y peticiones por segundo. La
+      caché acierta el 98,0–98,8 % donde se midió, pero **la mejora no se distingue del ruido**
+      ([informe](aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)).
+- [x] El límite devuelve 429 con `Retry-After`: test con Redis real y reloj fijo y una ejecución de
+      k6 contra compose ([ADR 0011](adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md)).
+      Desactivado por defecto: la demo pública no lo tiene.
+
+Quedó fuera (spec, «Fuera de alcance»): Redis en Render o en un servicio alojado, cualquier cosa en
+AWS, medir contra la URL pública o en el CI, caché negativa, del listado o de las estadísticas,
+límite en `/api/*` y el resto de rutas, leer `X-Forwarded-For`, ventana deslizante o token bucket,
+cabeceras `RateLimit-*`, afinar el pool de Postgres, e2e de la página 429 y clics por eventos (v4).
+Tampoco se midió dónde se va el tiempo de la redirección (esperas de bloqueo, pool, CPU): queda
+como siguiente paso del informe.
+
 ## Preguntas abiertas
 
 - Dominio: `cortito.dev` y `cortito.app` no tienen registro en RDAP (2026-11-29), lo que sugiere
@@ -83,3 +107,5 @@ global, caché y k6 (v3), clics por eventos (v4) y ejecutar el bot contra produc
 - ¿Se ejecuta el bot contra la base de datos de producción (Neon) para que la demo pública tenga
   datos? Escribiría enlaces `bot-…` y clics simulados en el plan gratuito (1 GB). No se ha hecho;
   lo decide Santiago.
+- ¿Caché y límite de visitas en la demo pública? Requiere un Redis alojado sin coste y resolver la
+  identidad del cliente detrás del proxy de Render (spec v3, decisión 12). No se ha hecho.
