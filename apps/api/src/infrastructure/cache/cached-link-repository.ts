@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Link } from '../../domain/link.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
-import type { RedisClient } from './redis-client.ts';
+import { REDIS_TIMEOUT_MS, withTimeout, type RedisClient } from './redis-client.ts';
 
 // JSON no tiene fechas: sin convertirlas, `isExpired` compararía un string con un Date, daría `false`
 // sin error y un enlace caducado seguiría redirigiendo.
@@ -14,27 +14,6 @@ const cachedLinkSchema = z.object({
   expiresAt: isoDate.nullable(),
   clicks: z.number().int(),
 });
-
-// Lo máximo que una visita espera a Redis antes de ir a Postgres.
-const REDIS_TIMEOUT_MS = 200;
-
-/**
- * Carrera con un temporizador. Hace falta porque el `timeout` de comando de node-redis solo cubre la
- * espera hasta que se envía, no la respuesta: con un Redis conectado pero colgado esperaría sin fin.
- */
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`redis did not answer in ${String(ms)} ms`));
-    }, ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** `undefined` si no es JSON: el esquema lo rechaza igual que un JSON con otra forma. */
 function parseJson(raw: string): unknown {
