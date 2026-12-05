@@ -9,10 +9,12 @@ Comprueba `gh repo view --json nameWithOwner`.
 
 ## 1. Rama y PR de la versión
 
-- Si la rama `{{VERSION}}` no existe en `origin`, créala desde `origin/main`, súbela
-  (`git push -u origin {{VERSION}}`) y abre un PR **en borrador** hacia `main` titulado
-  «{{VERSION}}: <resumen del roadmap>». Si existe, `git switch {{VERSION}}` y
+- Si la rama `{{VERSION}}` no existe en `origin`, créala desde `origin/main` y súbela
+  (`git push -u origin {{VERSION}}`). Si existe, `git switch {{VERSION}}` y
   `git pull --ff-only`.
+- Después, y aparte de lo anterior (una iteración anterior pudo cortarse entre los dos pasos):
+  si `gh pr list --head {{VERSION}} --state open` no devuelve ninguno, abre un PR **en
+  borrador** hacia `main` titulado «{{VERSION}}: <resumen del roadmap>».
 - Nunca trabajes en `main`, nunca mergees, nunca fuerces un push.
 
 ## 2. ¿Hay spec y tickets?
