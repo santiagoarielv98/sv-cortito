@@ -8,6 +8,10 @@ const configSchema = z.object({
   // Protege crear y listar enlaces. 32 caracteres como mínimo para que no se pueda adivinar.
   ADMIN_API_KEY: z.string().min(32),
   WEB_DIST_DIR: z.string().optional(),
+  // Opcional: sin Redis no hay caché y la API funciona como en la v2 (así sigue el despliegue en Render).
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+  // 0 desactiva la caché aunque haya Redis: sirve para comparar con y sin caché en el mismo commit.
+  LINK_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).default(300),
 });
 
 export type Config = {
@@ -17,6 +21,8 @@ export type Config = {
   publicBaseUrl: URL;
   adminApiKey: string;
   webDistDir: string | null;
+  redisUrl: string | null;
+  linkCacheTtlSeconds: number;
 };
 
 // Sin configuración válida la API no puede arrancar: fallar al inicio, no en la primera petición.
@@ -32,5 +38,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     publicBaseUrl: new URL(parsed.data.PUBLIC_BASE_URL),
     adminApiKey: parsed.data.ADMIN_API_KEY,
     webDistDir: parsed.data.WEB_DIST_DIR ?? null,
+    redisUrl: parsed.data.REDIS_URL ?? null,
+    linkCacheTtlSeconds: parsed.data.LINK_CACHE_TTL_SECONDS,
   };
 }
