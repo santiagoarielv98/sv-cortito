@@ -70,16 +70,28 @@ La fuente de verdad es el esquema de
 [`apps/api/src/config.ts`](../apps/api/src/config.ts): si una variable no es válida, la API no
 arranca y dice cuál.
 
-| Variable                 | Obligatoria | Por defecto             | Efecto                                                                                                   |
-| ------------------------ | ----------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | Sí          | —                       | Conexión a Postgres (`postgres://` o `postgresql://`)                                                    |
-| `ADMIN_API_KEY`          | Sí          | —                       | Clave de la API de administración (`/api/*`); 32 caracteres como mínimo                                  |
-| `PUBLIC_BASE_URL`        | No          | `http://localhost:3000` | URL pública con la que se construyen los enlaces cortos (`http` o `https`)                               |
-| `PORT`                   | No          | `3000`                  | Puerto en el que escucha la API                                                                          |
-| `LOG_LEVEL`              | No          | `info`                  | Nivel de log de pino (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`)                      |
-| `WEB_DIST_DIR`           | No          | Sin definir             | Carpeta con la web compilada que sirve la API; la imagen Docker ya la define                             |
-| `REDIS_URL`              | No          | Sin definir             | Redis para la caché de enlaces (`redis://` o `rediss://`). Sin ella no hay caché, como en la v2          |
-| `LINK_CACHE_TTL_SECONDS` | No          | `300`                   | Segundos que un enlace se queda en la caché. `0` la desactiva aunque haya `REDIS_URL` (entero, mínimo 0) |
+| Variable                 | Obligatoria | Por defecto             | Efecto                                                                                                                                                |
+| ------------------------ | ----------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | Sí          | —                       | Conexión a Postgres (`postgres://` o `postgresql://`)                                                                                                 |
+| `ADMIN_API_KEY`          | Sí          | —                       | Clave de la API de administración (`/api/*`); 32 caracteres como mínimo                                                                               |
+| `PUBLIC_BASE_URL`        | No          | `http://localhost:3000` | URL pública con la que se construyen los enlaces cortos (`http` o `https`)                                                                            |
+| `PORT`                   | No          | `3000`                  | Puerto en el que escucha la API                                                                                                                       |
+| `LOG_LEVEL`              | No          | `info`                  | Nivel de log de pino (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`)                                                                   |
+| `WEB_DIST_DIR`           | No          | Sin definir             | Carpeta con la web compilada que sirve la API; la imagen Docker ya la define                                                                          |
+| `REDIS_URL`              | No          | Sin definir             | Redis para la caché de enlaces (`redis://` o `rediss://`). Sin ella no hay caché, como en la v2                                                       |
+| `LINK_CACHE_TTL_SECONDS` | No          | `300`                   | Segundos que un enlace se queda en la caché. `0` la desactiva aunque haya `REDIS_URL` (entero, mínimo 0)                                              |
+| `RATE_LIMIT_PER_MINUTE`  | No          | `0`                     | Visitas por minuto y cliente (IP del socket) a la redirección; al superarlo, 429. `0` lo desactiva. Mayor que 0 exige `REDIS_URL` o la API no arranca |
+
+## Límite de visitas: no activarlo detrás de un proxy
+
+`RATE_LIMIT_PER_MINUTE` identifica a cada cliente por la **IP del socket**, la de quien abre la
+conexión con la API. Detrás de un proxy, como el de Render, esa IP es la del proxy: todas las
+visitas compartirían un solo contador y, al llegar al límite, la redirección respondería 429 a
+todo el mundo. Por eso vale `0` por defecto y **no debe activarse en Render** (ni detrás de otro
+proxy o balanceador) hasta resolver cómo identificar al cliente. No se lee `X-Forwarded-For`:
+cualquiera puede inventarla si llega a la app sin pasar por el proxy.
+
+En local (`docker compose`) no hay proxy delante y compose lo activa con 600 visitas por minuto.
 
 ## Día a día
 
