@@ -68,14 +68,23 @@ describe('cachedLinkRepository', () => {
     expect(await cachedLinks.findByCode(link.code)).toEqual(link);
   });
 
-  it('un valor de Redis que no es un enlace válido se ignora y se lee de Postgres', async () => {
+  it('un valor de Redis que no es un enlace válido se ignora, se avisa y se lee de Postgres', async () => {
+    const warnings: string[] = [];
+    const links = cachedLinkRepository({
+      links: postgresLinks,
+      redis,
+      ttlSeconds: TTL_SECONDS,
+      logger: pino({ level: 'warn' }, { write: (line: string) => warnings.push(line) }),
+    });
     const link = aLink('roto01');
     await postgresLinks.insert(link);
     for (const corrupt of ['no es json', JSON.stringify({ ...link, expiresAt: 'mañana' })]) {
       await redis.set('link:roto01', corrupt);
 
-      expect(await cachedLinks.findByCode(link.code)).toEqual(link);
+      expect(await links.findByCode(link.code)).toEqual(link);
     }
+    expect(warnings).toHaveLength(2);
+    expect(warnings.every((line) => line.includes('invalid link in cache'))).toBe(true);
   });
 });
 
