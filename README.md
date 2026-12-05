@@ -4,7 +4,7 @@ Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas 
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 > Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
-> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). **v2 terminada en la rama `v2`, pendiente de merge**: bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md), [roadmap](docs/roadmap.md)).
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). **v2** en `main`: bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md)). **v3 terminada en la rama `v3`, pendiente de merge**: prueba de carga con k6, caché opcional en Redis y límite de visitas ([resumen](docs/versiones/v3.md), [roadmap](docs/roadmap.md)).
 
 ## Qué hace
 
@@ -17,8 +17,12 @@ objetivo de este es **medir, optimizar y demostrarlo con números**.
 - **v2**: guarda cada clic con su hora, dispositivo y país (sin IP ni `User-Agent` completo) y
   muestra por enlace un panel de analíticas por país, dispositivo y hora UTC.
 - **v2**: un bot reproducible genera tráfico de prueba con una distribución conocida.
-- **v3** (en la rama `v3`): límite opcional de visitas por minuto y cliente a la redirección; quien
-  lo supera recibe `429` con `Retry-After` y una página en español.
+- **v3** (en la rama `v3`): prueba de carga reproducible de la redirección con k6, sin instalar
+  nada ([`carga/`](carga/README.md)).
+- **v3**: caché opcional de enlaces en Redis para la redirección; si Redis falla, se lee de
+  Postgres.
+- **v3**: límite opcional de visitas por minuto y cliente a la redirección; quien lo supera recibe
+  `429` con `Retry-After` y una página en español.
 
 ## Arquitectura
 
@@ -106,7 +110,8 @@ flowchart LR
 
 ## Cómo levantarlo
 
-Necesitas Docker. Un solo comando levanta Postgres, aplica las migraciones y arranca la app:
+Necesitas Docker. Un solo comando levanta Postgres y Redis, aplica las migraciones y arranca la
+app (en local, con la caché y el límite de visitas a 600 por minuto activos):
 
 ```sh
 docker compose up --build
@@ -176,12 +181,13 @@ semilla o vacía la base de datos con `docker compose down -v`.
 
 ## Cómo sabremos que funciona
 
-| Comprobación            | Comando                                   | Qué demuestra                                                                                                                                                                                                                                    |
-| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 149 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija |
-| 20 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic; `byHour` igual con otra zona horaria; estadísticas = resumen del bot, cifra a cifra                     |
-| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                        |
-| CI                      | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                           |
+| Comprobación            | Comando                                     | Qué demuestra                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 165 tests unitarios     | `pnpm check` (+ tipos, lint, formato)       | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija; 429 con `Retry-After` sin contar el clic y `/health`, `/docs` y `/api` sin 429; límite sin Redis = la API no arranca                                    |
+| 36 tests de integración | `pnpm test:integration`                     | Contra Postgres y Redis reales: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic, también con caché; `byHour` igual con otra zona horaria; estadísticas = resumen del bot; enlace caducado en caché → 410 a su hora; Redis caído o colgado → 302 sin esperar; límite con reloj fijo: la visita N+1 se rechaza con los segundos correctos |
+| Prueba de carga         | k6 en compose ([`carga/`](carga/README.md)) | p95 y peticiones por segundo de la redirección sin caché y con caché ([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md)); con el límite a 100, 150 visitas desde una IP → 100 × 302 y 50 × 429. No corre en el CI                                                                                                                                                                             |
+| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`)   | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                                                                                                                                                                                 |
+| CI                      | GitHub Actions                              | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                                                                                                                                                                                    |
 
 ## Despliegue
 
