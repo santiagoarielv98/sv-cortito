@@ -39,8 +39,11 @@ services:
       # Ancla YAML: el servicio k6 reutiliza la misma clave sin repetirla.
       ADMIN_API_KEY: &admin-api-key clave-local-de-desarrollo-no-usar-en-produccion
       REDIS_URL: redis://redis:6379
-      # Con valor por defecto: la prueba de carga lo cambia con `--env-file` sin editar este fichero.
+      # Con valor por defecto: la prueba de carga los cambia con `--env-file` sin editar este fichero.
       LINK_CACHE_TTL_SECONDS: ${LINK_CACHE_TTL_SECONDS:-300}
+      # Visitas por minuto y cliente a la redirección. El e2e hace menos de 50; la prueba de carga
+      # lo pone a 0 (carga/*-cache.env) o lo baja para provocar el 429 (carga/limite.env).
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
     ports:
       - '3000:3000'
     depends_on:

@@ -22,11 +22,15 @@ Patrones (`-e PATRON=…`):
 
 ## Cómo lanzarla
 
-Con la app levantada (imagen del commit que se mide):
+Con la app levantada (imagen del commit que se mide) y el límite de visitas desactivado:
 
 ```
-docker compose up --build --detach --wait
+docker compose --env-file carga/con-cache.env up --build --detach --wait
 ```
+
+Sin `--env-file`, compose activa el límite de visitas (`RATE_LIMIT_PER_MINUTE`, 600 por minuto y
+cliente): k6 hace miles de visitas desde una sola IP, recibiría 429 y la ejecución no sería
+válida. Los tres ficheros de esta carpeta fijan el límite explícitamente.
 
 Cada patrón, guardando el resumen en `resultados/` (cambia el nombre en cada ejecución):
 
@@ -49,9 +53,10 @@ como tu usuario.
 ## Comparar sin caché y con caché
 
 `sin-cache.env` (`LINK_CACHE_TTL_SECONDS=0`) y `con-cache.env` (`LINK_CACHE_TTL_SECONDS=300`)
-eligen la configuración sin editar `compose.yaml`. `--env-file` sustituye al `.env` de la raíz
-para la interpolación de `compose.yaml`, y la única variable que interpola es
-`LINK_CACHE_TTL_SECONDS`: por eso solo cambia el TTL.
+eligen la configuración sin editar `compose.yaml`; los dos ponen `RATE_LIMIT_PER_MINUTE=0`.
+`--env-file` sustituye al `.env` de la raíz para la interpolación de `compose.yaml`, y las únicas
+variables que interpola son `LINK_CACHE_TTL_SECONDS` y `RATE_LIMIT_PER_MINUTE`: por eso solo
+cambian el TTL y el límite.
 
 ```
 docker compose --env-file carga/sin-cache.env up --build --detach --wait
@@ -81,6 +86,17 @@ Los resúmenes se guardan como `resultados/<config>-<patrón>-<n>.json`, con `<c
 En la tanda de #24, `sin-cache-*-2` están descartadas, `sin-cache-*-2r` son las válidas y
 `descartada-sin-cache-caliente-2b` es la comprobación que no cuenta (ver el informe en
 `docs/aprendizajes/prueba-de-carga-y-percentiles.md`, «Ejecuciones descartadas»).
+
+## Provocar el límite de visitas
+
+`limite.env` deja la caché como `con-cache.env` y baja el límite a 100 visitas por minuto y
+cliente. Con ese fichero, las visitas que lo superan reciben 429 con `Retry-After`, así que el
+script de carga (que exige `302`) falla sus umbrales: esa ejecución sirve para ver el 429, no para
+medir.
+
+```
+docker compose --env-file carga/limite.env up --build --detach --wait
+```
 
 No lances `pnpm test:integration` en medio de una tanda: los tests de integración truncan las
 tablas de la misma base de datos y cambiarían las condiciones entre ejecuciones.
