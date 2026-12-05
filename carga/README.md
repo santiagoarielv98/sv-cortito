@@ -64,7 +64,18 @@ Antes y después de cada ejecución de k6, cuenta las claves de Redis:
 docker compose exec redis redis-cli dbsize
 ```
 
-Sin caché debe dar 0 y con caché más de 0; si no cuadra, la ejecución se descarta. Los resúmenes
+Sin caché debe dar 0 y con caché más de 0; si no cuadra, la ejecución se descarta. Para que cada
+bloque empiece limpio, antes de cada bloque sin caché vacía Redis, y antes de cada bloque con caché
+pon a 0 sus contadores de aciertos; al acabar el bloque, léelos (`keyspace_hits` y
+`keyspace_misses`):
+
+```
+docker compose exec redis redis-cli flushall
+docker compose exec redis redis-cli config resetstat
+docker compose exec redis redis-cli info stats
+```
+
+Los resúmenes
 se guardan como `resultados/<config>-<patrón>-<n>.json`, con `<config>` = `sin-cache` o
 `con-cache` (por ejemplo, `resultados/con-cache-reparto-2.json`).
 
