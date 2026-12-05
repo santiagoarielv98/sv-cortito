@@ -50,13 +50,18 @@ infraestructura y Redis opcional.**
     esté. node-redis reintenta solo y la caché empieza a funcionar cuando conecta.
   - `disableOfflineQueue: true`: sin conexión, un comando falla al momento en vez de quedarse en
     cola. Además, mientras el cliente no está listo, el decorador ni lo intenta y va a Postgres.
-  - `connectTimeout` de 1 s y `timeout` de 200 ms por comando: un Redis que acepta la conexión pero
-    no contesta no frena la redirección más de eso.
+  - `connectTimeout` de 1 s y, en el decorador, una carrera de cada `GET`/`SET` contra un
+    temporizador de 200 ms: un Redis que acepta la conexión pero no contesta no frena la
+    redirección más de eso. No sirve la opción `timeout` de comando de node-redis: solo cubre la
+    espera hasta que el comando se envía, no la respuesta (comentario en `commands-queue.js` de
+    `@redis/client` 5.12.5).
   - `client.on('error', …)` es obligatorio (sin él node-redis tumba el proceso) y registra **un**
     `warn` por caída, no uno por reintento; al volver Redis se registra `redis ready` y se rearma.
-  - El cliente se cierra en el apagado ordenado, junto al pool de Postgres.
+  - El cliente se cierra en el apagado ordenado, junto al pool de Postgres, con `destroy()` y no con
+    `close()`: `close()` espera a que se vacíe la cola y con Redis colgado no terminaría. Lo que se
+    pierde es caché.
 - **Cliente oficial `redis` (node-redis)**: es el que mantiene Redis, trae los tipos y tiene las
-  tres opciones que necesita el fallo abierto (cola desactivada, timeout de conexión y de comando).
+  opciones que necesita el fallo abierto (cola desactivada y timeout de conexión).
   Descartado `ioredis`: también valdría, pero no aporta nada que haga falta aquí frente al cliente
   oficial.
 - **Redis en local y en CI**: servicio `redis` en `compose.yaml` (imagen oficial `redis:8-alpine`,
@@ -88,7 +93,7 @@ infraestructura y Redis opcional.**
     ([`cached-link-repository.integration.test.ts`](../../apps/api/src/infrastructure/cache/cached-link-repository.integration.test.ts)):
     segunda búsqueda servida desde Redis con TTL, sin caché negativa, 410 a su hora con el enlace
     en caché, 100 redirecciones concurrentes con contador 100 y 100 filas, y redirección sin
-    esperas con Redis caído.
+    esperas con Redis caído y con Redis conectado pero colgado (un proxy TCP que deja de reenviar).
 - Negativas / lo que aceptamos:
   - La caché solo quita una `SELECT` por clave primaria; el clic sigue escribiendo en Postgres
     dentro de la petición. Es probable que la mejora medida sea pequeña (hipótesis de la spec, la
@@ -96,8 +101,11 @@ infraestructura y Redis opcional.**
   - Una pieza más en local y en CI (servicio Redis).
   - Con Redis caído solo hay un `warn` por caída: el estado actual hay que deducirlo de los logs
     (`redis unavailable` / `redis ready`), no de `/health`, que solo mira Postgres.
-  - No se ha probado automáticamente un Redis que acepta conexiones pero no responde; se confía en
-    el `timeout` por comando de node-redis.
+  - Con Redis colgado, cada visita paga hasta 200 ms de espera antes de ir a Postgres, durante todo
+    el tiempo que dure el cuelgue.
+- Pregunta abierta: un cortocircuito (_circuit breaker_) que deje de consultar Redis durante un
+  rato tras varios fallos seguidos quitaría esa espera. No se hace en la v3: añade estado y
+  umbrales que habría que justificar con una medición.
 - Cuándo revisarla: con el informe de carga de #24 (si la mejora no compensa la pieza extra), si
   los enlaces pasan a poder editarse o borrarse (haría falta invalidar), o si se añade un Redis
   alojado a la demo pública.

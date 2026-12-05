@@ -15,6 +15,27 @@ const cachedLinkSchema = z.object({
   clicks: z.number().int(),
 });
 
+// Lo máximo que una visita espera a Redis antes de ir a Postgres.
+const REDIS_TIMEOUT_MS = 200;
+
+/**
+ * Carrera con un temporizador. Hace falta porque el `timeout` de comando de node-redis solo cubre la
+ * espera hasta que se envía, no la respuesta: con un Redis conectado pero colgado esperaría sin fin.
+ */
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`redis did not answer in ${String(ms)} ms`));
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `undefined` si no es JSON: el esquema lo rechaza igual que un JSON con otra forma. */
 function parseJson(raw: string): unknown {
   try {
@@ -40,7 +61,7 @@ export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Depen
   async function readCached(code: ShortCode): Promise<Link | null> {
     let raw: string | null;
     try {
-      raw = await redis.get(`link:${code}`);
+      raw = await withTimeout(redis.get(`link:${code}`), REDIS_TIMEOUT_MS);
     } catch (error) {
       logger.warn({ err: error }, 'link cache read failed');
       return null;
@@ -56,9 +77,12 @@ export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Depen
 
   async function writeCached(link: Link): Promise<void> {
     try {
-      await redis.set(`link:${link.code}`, JSON.stringify(link), {
-        expiration: { type: 'EX', value: ttlSeconds },
-      });
+      await withTimeout(
+        redis.set(`link:${link.code}`, JSON.stringify(link), {
+          expiration: { type: 'EX', value: ttlSeconds },
+        }),
+        REDIS_TIMEOUT_MS,
+      );
     } catch (error) {
       logger.warn({ err: error }, 'link cache write failed');
     }

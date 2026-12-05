@@ -61,9 +61,10 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'shutting down');
   server.close(() => {
-    // close() lanza si el cliente ya está cerrado: solo se llama si sigue abierto (o reintentando).
-    const closeRedis = redis?.isOpen === true ? redis.close() : Promise.resolve();
-    void Promise.all([closeRedis, pool.end()]).then(() => process.exit(0));
+    // destroy() y no close(): close() espera a que se vacíe la cola y con Redis colgado no acabaría.
+    // Lo que quede pendiente es caché, no se pierde nada. Lanza si ya está cerrado: de ahí el `isOpen`.
+    if (redis?.isOpen === true) redis.destroy();
+    void pool.end().then(() => process.exit(0));
   });
 }
 

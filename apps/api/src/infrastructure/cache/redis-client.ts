@@ -12,8 +12,8 @@ export function createRedisClient(url: string, logger: Logger) {
     // Sin conexión, un comando falla al instante en lugar de esperar a que vuelva Redis.
     disableOfflineQueue: true,
     socket: { connectTimeout: 1000 },
-    // Un Redis colgado (acepta la conexión pero no contesta) no puede frenar la redirección.
-    commandOptions: { timeout: 200 },
+    // Sin `commandOptions.timeout`: solo cubre la espera hasta enviar el comando, no la respuesta.
+    // El límite de espera lo pone el decorador (cached-link-repository.ts).
   });
 
   // Obligatorio: sin este listener, node-redis lanza el error y tumba el proceso.

@@ -4,7 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Link } from '../../domain/link.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
 import { connectTestDatabase } from '../../test-support/database.ts';
-import { connectTestRedis } from '../../test-support/redis.ts';
+import { startFreezableProxy } from '../../test-support/freezable-proxy.ts';
+import { connectTestRedis, testRedisUrl } from '../../test-support/redis.ts';
 import { buildTestApp } from '../../test-support/test-app.ts';
 import { postgresLinkRepository } from '../database/postgres-link-repository.ts';
 import { clicks } from '../database/schema.ts';
@@ -152,6 +153,37 @@ describe('redirección con la caché', () => {
       expect((await postgresLinks.findByCode('sinredis' as ShortCode))?.clicks).toBe(1);
     } finally {
       dead.close();
+    }
+  });
+
+  it('con Redis conectado pero colgado la redirección responde 302 y cuenta el clic sin quedarse esperando', async () => {
+    const target = new URL(testRedisUrl);
+    const proxy = await startFreezableProxy({ host: target.hostname, port: Number(target.port) });
+    const hung = connectTestRedis(proxy.url);
+    try {
+      await hung.connect();
+      const links = cachedLinkRepository({
+        links: postgresLinks,
+        redis: hung.redis,
+        ttlSeconds: TTL_SECONDS,
+        logger: pino({ level: 'silent' }),
+      });
+      await postgresLinks.insert(aLink('colgado'));
+      const app = buildTestApp({ links });
+      proxy.freeze();
+      // Si esto fallara, el test no probaría el caso «colgado» sino el atajo de desconectado.
+      expect(hung.redis.isReady).toBe(true);
+
+      const startedAt = performance.now();
+      const res = await app.request('/colgado');
+      const elapsedMs = performance.now() - startedAt;
+
+      expect(res.status).toBe(302);
+      expect(elapsedMs).toBeLessThan(500);
+      expect((await postgresLinks.findByCode('colgado' as ShortCode))?.clicks).toBe(1);
+    } finally {
+      hung.close();
+      await proxy.close();
     }
   });
 });
