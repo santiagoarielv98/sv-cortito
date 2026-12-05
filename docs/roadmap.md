@@ -57,3 +57,6 @@ Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuand
   que están libres; falta confirmarlo y ver el precio en un registrador. `cortito.com`,
   `.link`, `.ar` y `.xyz` están registrados. `.io`, `.me`, `.to` y `.lat` no se pudieron
   comprobar por RDAP.
+- País de las visitas reales: en la v2 queda «Desconocido» (#21). Una cabecera de proxy
+  (Cloudflare `CF-IPCountry`) solo sería fiable si `*.onrender.com` no fuera accesible
+  directamente; la otra vía es una base GeoIP local. Revisarlo si el despliegue cambia.
