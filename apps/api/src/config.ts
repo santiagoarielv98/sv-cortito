@@ -23,7 +23,7 @@ const configSchema = z
   // Sin Redis no hay dónde contar: mejor no arrancar que creer que hay un límite que no existe.
   .refine((env) => env.RATE_LIMIT_PER_MINUTE === 0 || env.REDIS_URL !== undefined, {
     path: ['RATE_LIMIT_PER_MINUTE'],
-    message: 'RATE_LIMIT_PER_MINUTE mayor que 0 necesita REDIS_URL: el límite se cuenta en Redis',
+    error: 'RATE_LIMIT_PER_MINUTE mayor que 0 necesita REDIS_URL: el límite se cuenta en Redis',
   });
 
 export type Config = {
