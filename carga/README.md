@@ -1,0 +1,57 @@
+# Prueba de carga de la redirección
+
+Script de [k6](https://grafana.com/docs/k6/latest/) que mide `GET /:code` contra la app de
+`docker compose`. k6 no se instala: corre en el servicio `k6` de `compose.yaml` (perfil `carga`,
+versión fijada), que monta esta carpeta en `/carga`. Método y resultados en `docs/aprendizajes/`.
+
+## Qué hace
+
+- `setup()` crea sus enlaces con `POST /api/links` (destinos `https://example.com/…`), con la clave
+  de administración que compose pasa en `ADMIN_API_KEY` (la misma de la API, por un ancla YAML).
+- 50 VU constantes en dos escenarios seguidos: `calentamiento` (10 s, no cuenta) y `medicion`
+  (30 s). Las cifras salen de las submétricas `{scenario:medicion}`.
+- No sigue la redirección y comprueba que la respuesta sea `302`. Si alguna no lo es, fallan los
+  umbrales de `checks` y `http_req_failed`, k6 termina con error y **la ejecución no es válida**.
+
+Patrones (`-e PATRON=…`):
+
+| Patrón     | Enlaces | Cada petición va a… |
+| ---------- | ------- | ------------------- |
+| `reparto`  | 1 000   | uno al azar         |
+| `caliente` | 1       | siempre el mismo    |
+
+## Cómo lanzarla
+
+Con la app levantada (imagen del commit que se mide):
+
+```
+docker compose up --build --detach --wait
+```
+
+Cada patrón, guardando el resumen en `resultados/` (cambia el nombre en cada ejecución):
+
+```
+docker compose --profile carga run --rm --no-deps k6 run -e PATRON=reparto --summary-export resultados/linea-base-reparto-1.json redireccion.js
+docker compose --profile carga run --rm --no-deps k6 run -e PATRON=caliente --summary-export resultados/linea-base-caliente-1.json redireccion.js
+```
+
+`--no-deps` evita que compose toque la app ya levantada. Las rutas son relativas a `/carga`, el
+directorio de trabajo del contenedor. Si la prueba falla, k6 termina con código 99 y la ejecución
+se descarta.
+
+La imagen de k6 corre con un usuario sin privilegios (uid 12345). Con Docker Desktop (Windows,
+macOS) puede escribir en `resultados/` sin más. En Docker sobre Linux la carpeta montada conserva
+los permisos del host: añade `--user "$(id -u):$(id -g)"` después de `run` para que k6 escriba
+como tu usuario.
+
+## Cómo leer el resumen
+
+- p50, p95 y p99: `http_req_duration{scenario:medicion}` (`med`, `p(95)`, `p(99)`).
+- Peticiones por segundo: `count` de `http_reqs{scenario:medicion}` dividido entre 30. No el
+  `rate`, que divide por la duración total (con calentamiento y `setup()`).
+- Porcentaje de errores: `http_req_failed{scenario:medicion}` (debe ser 0). En el JSON de
+  `--summary-export`, `passes` cuenta las peticiones fallidas y `fails` las correctas: son los
+  valores verdadero y falso de la métrica, no aciertos y errores.
+
+Cada ejecución crea enlaces y cada redirección inserta un clic: la base de datos crece entre
+ejecuciones. Anota las filas de `links` y `clicks` al empezar.

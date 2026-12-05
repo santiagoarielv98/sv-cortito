@@ -23,7 +23,8 @@ services:
       DATABASE_URL: postgres://cortito:cortito@db:5432/cortito
       PORT: 3000
       PUBLIC_BASE_URL: http://localhost:3000
-      ADMIN_API_KEY: clave-local-de-desarrollo-no-usar-en-produccion
+      # Ancla YAML: el servicio k6 reutiliza la misma clave sin repetirla.
+      ADMIN_API_KEY: &admin-api-key clave-local-de-desarrollo-no-usar-en-produccion
     ports:
       - '3000:3000'
     depends_on:
@@ -34,6 +35,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Prueba de carga (ver carga/README.md). El perfil evita que `docker compose up` la arranque, y
+  # sin `depends_on` no recrea la app ya levantada:
+  #   docker compose --profile carga run --rm --no-deps k6 run -e PATRON=reparto redireccion.js
+  k6:
+    image: grafana/k6:1.3.0
+    profiles: [carga]
+    # La imagen corre como un usuario sin privilegios (uid 12345). En Docker Desktop puede escribir
+    # en la carpeta montada; en Linux, ver carga/README.md (`--user`).
+    working_dir: /carga
+    volumes:
+      - ./carga:/carga
+    environment:
+      BASE_URL: http://api:3000
+      ADMIN_API_KEY: *admin-api-key
 
 volumes:
   db-data:
