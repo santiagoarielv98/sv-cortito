@@ -21,6 +21,11 @@ infra/aws/         Terraform de AWS: preparado y validado en CI, NO aplicado (AD
 docs/adr/      decisiones de este repo
 docs/aprendizajes/  una nota por concepto nuevo
 docs/roadmap.md     versiones, fases y preguntas abiertas
+docs/specs/ · docs/versiones/   spec de cada versión y resumen para revisarla (los escriben agentes)
+docs/agents/        config de las skills de Pocock (tracker, etiquetas, glosario) y progreso del bucle
+.claude/agents/     el equipo: producto, implementador, revisor, datos-rendimiento, qa, docente
+.claude/skills/     skills de mattpocock/skills (MIT, copiadas sin cambios; ADR 0007)
+.claude/bucle/      bucle autónomo: bucle.ps1 + iteracion.md (prompt de cada iteración)
 ```
 
 ## Comandos
@@ -50,6 +55,49 @@ pnpm build                  # build de la web
 - **No crear recursos en AWS** (`terraform apply`, `deploy-aws.yml`) sin que Santiago lo pida.
 - Nada personal en el código (licencia MIT, se puede clonar): URLs, claves y repos van por
   variables de entorno o `*.example`.
+
+## Equipo de agentes (experimento de este repo, ADR 0007)
+
+Herramienta base: skills de Matt Pocock (AI Hero). Otros proyectos prueban otras (ECC,
+Gentleman): la comparativa está en `../docs/referencias/herramientas-de-agentes.md`.
+
+| Agente              | Para qué                                                         | Escribe       |
+| ------------------- | ---------------------------------------------------------------- | ------------- |
+| `producto`          | Versión del roadmap → `docs/specs/vN.md` + issues verticales     | Spec e issues |
+| `implementador`     | Un ticket con TDD y commits atómicos en la rama de la versión    | Código        |
+| `revisor`           | Revisión del diff con contexto limpio contra principios y reglas | Nada          |
+| `datos-rendimiento` | Migraciones, índices, `EXPLAIN ANALYZE`, k6                      | Notas         |
+| `qa`                | Imagen con compose, e2e + axe claro/oscuro                       | e2e           |
+| `docente`           | ADR, notas de aprendizaje, README, `docs/versiones/vN.md`        | Docs          |
+
+Flujo:
+
+- **Con Santiago**: `/grill-with-docs` o `/to-spec` → `/to-tickets` → `/implement #n` →
+  `/code-review`; al final `/retro`. Sus skills propias (`/nueva-tarea`, `/pre-pr`, `/adr`,
+  `/explicame`) siguen valiendo.
+- **Sin Santiago**: `./.claude/bucle/bucle.ps1 -Version v2` (`-Una` para una sola iteración).
+  Cada iteración es una sesión nueva que toma un ticket `ready-for-agent` de la versión, lo
+  implementa, lo revisa y lo cierra en la rama `vN`. Al acabar la versión deja el PR `vN → main`
+  listo con `docs/versiones/vN.md`. **Los agentes nunca mergean a `main`**: Santiago lee el
+  resumen, se asegura de poder explicarlo y mergea.
+- Permisos del bucle en `.claude/settings.json` (los crea y revisa Santiago, no un agente).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues del propio repo, con `gh`; una etiqueta de versión (`v2`…) por ticket. See
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Las cinco por defecto (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` en la raíz (se crea cuando haga falta) y `docs/adr/`. See
+`docs/agents/domain.md`.
 
 ## Convenciones técnicas
 
