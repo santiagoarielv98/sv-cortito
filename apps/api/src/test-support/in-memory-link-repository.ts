@@ -5,6 +5,12 @@ import { err, ok } from '../domain/result.ts';
 
 type InMemoryLinkRepository = LinkRepository & { all(): Link[]; recordedClicks(): Click[] };
 
+function tally<K>(items: Click[], keyOf: (click: Click) => K): Map<K, number> {
+  const counts = new Map<K, number>();
+  for (const item of items) counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);
+  return counts;
+}
+
 /** Doble de pruebas con el mismo contrato que el repositorio de Postgres. */
 export function inMemoryLinkRepository(initial: Link[] = []): InMemoryLinkRepository {
   const byCode = new Map(initial.map((link) => [link.code, link]));
@@ -30,6 +36,23 @@ export function inMemoryLinkRepository(initial: Link[] = []): InMemoryLinkReposi
     listRecent(limit) {
       const sorted = [...byCode.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       return Promise.resolve(sorted.slice(0, limit));
+    },
+    countClicks(code) {
+      const link = byCode.get(code);
+      if (link === undefined) return Promise.resolve(null);
+      const ofLink = clicks.filter((click) => click.code === code);
+      return Promise.resolve({
+        totalClicks: link.clicks,
+        byCountry: [...tally(ofLink, (click) => click.country)].map(([country, n]) => ({
+          country,
+          clicks: n,
+        })),
+        byDevice: [...tally(ofLink, (click) => click.device)].map(([device, n]) => ({ device, clicks: n })),
+        byHour: [...tally(ofLink, (click) => click.clickedAt.getUTCHours())].map(([hour, n]) => ({
+          hour,
+          clicks: n,
+        })),
+      });
     },
     all() {
       return [...byCode.values()];

@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { count, desc, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Link } from '../../domain/link.ts';
@@ -64,6 +64,34 @@ export function postgresLinkRepository(db: NodePgDatabase): LinkRepository {
     async listRecent(limit) {
       const rows = await db.select().from(links).orderBy(desc(links.createdAt)).limit(limit);
       return rows.map(toLink);
+    },
+
+    async countClicks(code) {
+      // AT TIME ZONE 'UTC': sin él, extract usa la zona horaria de la sesión y la hora cambiaría según
+      // quién se conecte.
+      const hour = sql<number>`extract(hour from ${clicks.clickedAt} at time zone 'UTC')::int`;
+      const ofLink = eq(clicks.linkCode, code);
+      // Una sola foto para las cuatro lecturas: si entra un clic entre medias, el contador no puede ir
+      // por detrás del desglose (los clics sin detalle nunca salen negativos).
+      return db.transaction(
+        async (tx) => {
+          const [link] = await tx.select({ clicks: links.clicks }).from(links).where(eq(links.code, code));
+          if (link === undefined) return null;
+          const byCountry = await tx
+            .select({ country: clicks.country, clicks: count() })
+            .from(clicks)
+            .where(ofLink)
+            .groupBy(clicks.country);
+          const byDevice = await tx
+            .select({ device: clicks.device, clicks: count() })
+            .from(clicks)
+            .where(ofLink)
+            .groupBy(clicks.device);
+          const byHour = await tx.select({ hour, clicks: count() }).from(clicks).where(ofLink).groupBy(hour);
+          return { totalClicks: link.clicks, byCountry, byDevice, byHour };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      );
     },
   };
 }

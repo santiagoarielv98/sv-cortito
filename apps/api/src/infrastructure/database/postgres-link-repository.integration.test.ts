@@ -87,6 +87,41 @@ describe('postgresLinkRepository', () => {
     expect(await db.select().from(clicks)).toEqual([]);
   });
 
+  it('cuenta los clics de un enlace por país, dispositivo y hora UTC, junto al contador', async () => {
+    const link = aLink('contado', { clicks: 2 });
+    const other = aLink('ajeno01');
+    await repository.insert(link);
+    await repository.insert(other);
+    const click = (code: ShortCode, at: string, device: 'desktop' | 'mobile', country: string | null) =>
+      repository.recordClick({ code, clickedAt: new Date(at), device, country });
+    await click(link.code, '2026-12-01T00:10:00Z', 'mobile', 'AR');
+    await click(link.code, '2026-12-01T00:50:00Z', 'mobile', null);
+    await click(link.code, '2026-12-02T23:30:00Z', 'desktop', 'AR');
+    await click(other.code, '2026-12-01T05:00:00Z', 'desktop', 'ES');
+
+    const counts = await repository.countClicks(link.code);
+
+    const byKey = <T>(items: T[], key: (item: T) => string) =>
+      items.toSorted((a, b) => (key(a) < key(b) ? -1 : 1));
+    expect(counts?.totalClicks).toBe(5);
+    expect(byKey(counts?.byCountry ?? [], (row) => String(row.country))).toEqual([
+      { country: 'AR', clicks: 2 },
+      { country: null, clicks: 1 },
+    ]);
+    expect(byKey(counts?.byDevice ?? [], (row) => row.device)).toEqual([
+      { device: 'desktop', clicks: 1 },
+      { device: 'mobile', clicks: 2 },
+    ]);
+    expect(byKey(counts?.byHour ?? [], (row) => String(row.hour).padStart(2, '0'))).toEqual([
+      { hour: 0, clicks: 2 },
+      { hour: 23, clicks: 1 },
+    ]);
+  });
+
+  it('no cuenta clics de un enlace que no existe', async () => {
+    expect(await repository.countClicks('nope123' as ShortCode)).toBeNull();
+  });
+
   it('lista los más recientes primero y respeta el límite', async () => {
     await repository.insert(aLink('viejo01', { createdAt: new Date('2026-11-01T00:00:00Z') }));
     await repository.insert(aLink('nuevo01', { createdAt: new Date('2026-12-01T00:00:00Z') }));
