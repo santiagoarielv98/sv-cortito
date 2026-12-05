@@ -90,13 +90,34 @@ En la tanda de #24, `sin-cache-*-2` están descartadas, `sin-cache-*-2r` son las
 ## Provocar el límite de visitas
 
 `limite.env` deja la caché como `con-cache.env` y baja el límite a 100 visitas por minuto y
-cliente. Con ese fichero, las visitas que lo superan reciben 429 con `Retry-After`, así que el
-script de carga (que exige `302`) falla sus umbrales: esa ejecución sirve para ver el 429, no para
-medir.
+cliente. Con ese fichero, las visitas que lo superan reciben 429 con `Retry-After`, así que
+`redireccion.js` (que exige `302`) falla sus umbrales. Para ver el 429 está `limite.js`: crea un
+enlace y hace 150 visitas seguidas desde una sola IP (1 VU, menos de un segundo en local).
 
 ```
 docker compose --env-file carga/limite.env up --build --detach --wait
+docker compose --profile carga run --rm --no-deps k6 run --summary-export resultados/limite-1.json limite.js
 ```
+
+Las variables de la shell tienen prioridad sobre `--env-file`: si tienes `RATE_LIMIT_PER_MINUTE` o
+`LINK_CACHE_TTL_SECONDS` exportadas, ganan ellas. Antes de levantar cualquier configuración,
+comprueba que el límite y el TTL son los esperados con
+`docker compose --env-file carga/<fichero>.env config api` (mira `RATE_LIMIT_PER_MINUTE` y
+`LINK_CACHE_TTL_SECONDS` en `environment`).
+
+Cómo leer el resultado (en la salida de k6 o en el JSON):
+
+- `visitas_302`: redirecciones; como mucho 100 (el límite).
+- `visitas_429`: visitas rechazadas; al menos 1.
+- `visitas_429_con_retry_after` y `retry_after_valido`: 429 con `Retry-After` entero entre 1 y 60.
+  En el JSON, `passes` de `retry_after_valido` cuenta las válidas y `fails` las que no.
+- `visitas_otro_estado`: cualquier otro estado; debe ser 0.
+
+Si todos los umbrales se cumplen (en `thresholds` del JSON, todos `false`), la ejecución es válida:
+lo esperado es 100 × 302 y 50 × 429. Si `visitas_302` pasa de 100, la prueba cruzó el cambio de
+ventana (las ventanas empiezan en cada minuto del reloj y el contador vuelve a 0): descarta el JSON
+y repite. Si lanzas dos veces dentro del mismo minuto, la segunda comparte contador con la primera
+y verá menos 302; sigue siendo válida, pero para ver el reparto 100/50 espera al minuto siguiente.
 
 No lances `pnpm test:integration` en medio de una tanda: los tests de integración truncan las
 tablas de la misma base de datos y cambiarían las condiciones entre ejecuciones.
