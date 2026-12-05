@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ShortCode } from '../../domain/short-code.ts';
 import { inMemoryLinkRepository } from '../../test-support/in-memory-link-repository.ts';
 import { authHeaders, buildTestApp, TEST_ADMIN_KEY } from '../../test-support/test-app.ts';
+import type { RateLimit, RateLimiter } from './redirect-route.ts';
 
 const now = new Date('2026-12-01T12:00:00.000Z');
 
@@ -285,6 +286,111 @@ describe('GET /:code', () => {
     expect(res.status).toBe(410);
     expect(await res.text()).toContain('Este enlace caducó');
     expect(links.all()[0]?.clicks).toBe(0);
+  });
+});
+
+describe('límite de visitas en GET /:code', () => {
+  const RETRY_AFTER_SECONDS = 42;
+
+  /** Deja pasar las primeras `allowed` visitas de cada cliente y rechaza las demás. */
+  function limiterAllowing(allowed: number): RateLimiter {
+    const visits = new Map<string, number>();
+    return (clientId) => {
+      const count = (visits.get(clientId) ?? 0) + 1;
+      visits.set(clientId, count);
+      return Promise.resolve(
+        count <= allowed ? { isAllowed: true } : { isAllowed: false, retryAfterSeconds: RETRY_AFTER_SECONDS },
+      );
+    };
+  }
+
+  // En producción es la IP del socket; aquí, una cabecera que controla el test.
+  const identifyClient: RateLimit['identifyClient'] = (c) => c.req.header('X-Test-Client');
+  const asClient = (client: string) => ({ headers: { 'X-Test-Client': client } });
+
+  function setupLimited(limiter: RateLimiter) {
+    const links = inMemoryLinkRepository();
+    const app = buildTestApp({
+      links,
+      now: () => now,
+      codes: ['abc1234'],
+      rateLimit: { limiter, identifyClient },
+    });
+    const create = () =>
+      app.request('/api/links', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ targetUrl: 'https://example.com/destino' }),
+      });
+    return { app, links, create };
+  }
+
+  it('la visita que supera el límite recibe 429 con Retry-After y una página en español, sin contar el clic', async () => {
+    const { app, links, create } = setupLimited(limiterAllowing(2));
+    await create();
+
+    const allowed = [
+      await app.request('/abc1234', asClient('a')),
+      await app.request('/abc1234', asClient('a')),
+    ];
+    const rejected = await app.request('/abc1234', asClient('a'));
+
+    expect(allowed.map((res) => res.status)).toEqual([302, 302]);
+    expect(rejected.status).toBe(429);
+    expect(rejected.headers.get('Retry-After')).toBe('42');
+    expect(rejected.headers.get('Content-Type')).toContain('text/html');
+    const page = await rejected.text();
+    expect(page).toContain('lang="es"');
+    expect(page).toContain('Demasiadas visitas');
+    expect(page).toContain('42 segundos');
+    expect(links.all()[0]?.clicks).toBe(2);
+    expect(links.recordedClicks()).toHaveLength(2);
+  });
+
+  it('un código mal formado también cuenta para el límite', async () => {
+    const { app, create } = setupLimited(limiterAllowing(1));
+    await create();
+
+    expect((await app.request('/no.vale', asClient('a'))).status).toBe(404);
+    expect((await app.request('/abc1234', asClient('a'))).status).toBe(429);
+  });
+
+  it('cada cliente tiene su propio límite', async () => {
+    const { app, create } = setupLimited(limiterAllowing(1));
+    await create();
+
+    expect((await app.request('/abc1234', asClient('a'))).status).toBe(302);
+    expect((await app.request('/abc1234', asClient('a'))).status).toBe(429);
+    expect((await app.request('/abc1234', asClient('b'))).status).toBe(302);
+  });
+
+  it('si no se puede identificar al cliente, la visita pasa sin consultar el límite', async () => {
+    const { app, create } = setupLimited(limiterAllowing(0));
+    await create();
+
+    expect((await app.request('/abc1234')).status).toBe(302);
+  });
+
+  it('/health, /docs, /openapi.json y /api/links nunca responden 429, aunque el límite lo rechace todo', async () => {
+    const { app, create } = setupLimited(limiterAllowing(0));
+
+    expect((await create()).status).toBe(201);
+    for (const path of ['/health', '/docs', '/openapi.json']) {
+      expect((await app.request(path, asClient('a'))).status).toBe(200);
+    }
+    const list = await app.request('/api/links', { headers: { ...authHeaders, 'X-Test-Client': 'a' } });
+    expect(list.status).toBe(200);
+    expect((await app.request('/abc1234', asClient('a'))).status).toBe(429);
+  });
+
+  it('documenta el 429 de la redirección en el OpenAPI', async () => {
+    const { app } = setup();
+
+    const doc = (await (await app.request('/openapi.json')).json()) as {
+      paths: Record<string, { get?: { responses: Record<string, unknown> } }>;
+    };
+
+    expect(Object.keys(doc.paths['/{code}']?.get?.responses ?? {})).toEqual(['302', '404', '410', '429']);
   });
 });
 
