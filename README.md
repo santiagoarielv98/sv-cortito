@@ -4,15 +4,19 @@ Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas 
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 > Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
-> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). **v2 terminada en la rama `v2`, pendiente de merge**: bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md), [roadmap](docs/roadmap.md)).
 
-## Qué hace (v1)
+## Qué hace
 
 - Crea un enlace corto, con alias y caducidad opcionales.
 - Redirige con `302` y cuenta cada clic; `404` si no existe y `410` si caducó.
 - Lista los enlaces con sus clics.
 - API documentada con OpenAPI (`/docs`) e interfaz web en React.
-- Crear y listar requieren una clave de administración; seguir un enlace es público.
+- Crear, listar y ver analíticas requieren una clave de administración; seguir un enlace es
+  público.
+- **v2**: guarda cada clic con su hora, dispositivo y país (sin IP ni `User-Agent` completo) y
+  muestra por enlace un panel de analíticas por país, dispositivo y hora UTC.
+- **v2**: un bot reproducible genera tráfico de prueba con una distribución conocida.
 
 ## Arquitectura
 
@@ -49,7 +53,7 @@ sequenceDiagram
 - El clic se suma con `UPDATE … SET clicks = clicks + 1`: con visitas simultáneas no se pierde
   ninguno.
 
-## Flujo de un clic (v2, en curso)
+## Flujo de un clic (v2)
 
 ```mermaid
 flowchart LR
@@ -152,12 +156,12 @@ semilla o vacía la base de datos con `docker compose down -v`.
 
 ## Cómo sabremos que funciona
 
-| Comprobación            | Comando                                   | Qué demuestra                                                                                                                                           |
-| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 93 tests unitarios      | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401) |
-| 11 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic                 |
-| 8 tests E2E             | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
-| CI                      | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
+| Comprobación            | Comando                                   | Qué demuestra                                                                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 149 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija |
+| 20 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic; `byHour` igual con otra zona horaria; estadísticas = resumen del bot, cifra a cifra                     |
+| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                        |
+| CI                      | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                           |
 
 ## Despliegue
 
@@ -186,7 +190,8 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
 [tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
 [bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md). Explicaciones
-de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
+de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/); resumen de cada versión en
+[`docs/versiones/`](docs/versiones/).
 
 ## Cómo lo construí
 
