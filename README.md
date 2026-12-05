@@ -71,14 +71,17 @@ curl -X POST http://localhost:3000/api/links \
 curl -i http://localhost:3000/hola   # 302 Location: https://example.com/
 ```
 
-Para desarrollar (Node 24 y pnpm):
+Para desarrollar (Node 24 y pnpm; la versión de Node está en `.nvmrc` y la de pnpm en
+`packageManager`):
 
 ```sh
-docker compose up -d db   # solo Postgres
+nvm install 24 && nvm use 24   # la versión de .nvmrc
+corepack enable                # instala el pnpm de packageManager
+docker compose up -d db        # solo Postgres
 cp .env.example .env
 pnpm install
 pnpm --filter @sv-cortito/api db:migrate
-pnpm dev                  # API en :3000 y Vite en :5173, con recarga
+pnpm dev                       # API en :3000 y Vite en :5173, con recarga
 ```
 
 ## Cómo sabremos que funciona
