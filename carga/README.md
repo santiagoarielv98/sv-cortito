@@ -75,9 +75,15 @@ docker compose exec redis redis-cli config resetstat
 docker compose exec redis redis-cli info stats
 ```
 
-Los resúmenes
-se guardan como `resultados/<config>-<patrón>-<n>.json`, con `<config>` = `sin-cache` o
-`con-cache` (por ejemplo, `resultados/con-cache-reparto-2.json`).
+Los resúmenes se guardan como `resultados/<config>-<patrón>-<n>.json`, con `<config>` =
+`sin-cache` o `con-cache` (por ejemplo, `resultados/con-cache-reparto-2.json`).
+
+En la tanda de #24, `sin-cache-*-2` están descartadas, `sin-cache-*-2r` son las válidas y
+`descartada-sin-cache-caliente-2b` es la comprobación que no cuenta (ver el informe en
+`docs/aprendizajes/prueba-de-carga-y-percentiles.md`, «Ejecuciones descartadas»).
+
+No lances `pnpm test:integration` en medio de una tanda: los tests de integración truncan las
+tablas de la misma base de datos y cambiarían las condiciones entre ejecuciones.
 
 ## Cómo leer el resumen
 
