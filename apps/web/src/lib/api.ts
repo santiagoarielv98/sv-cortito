@@ -15,6 +15,19 @@ export type CreateLinkInput = {
   expiresAt?: string;
 };
 
+export type DeviceType = 'desktop' | 'mobile' | 'tablet' | 'other';
+
+export type LinkStats = {
+  code: string;
+  /** El contador del enlace: puede ser mayor que la suma del desglose (clics anteriores a la v2). */
+  totalClicks: number;
+  /** `country` es ISO 3166-1 alfa-2, o null si se desconoce. */
+  byCountry: { country: string | null; clicks: number }[];
+  byDevice: { device: DeviceType; clicks: number }[];
+  /** Siempre 24 entradas, de 0 a 23, en UTC. */
+  byHour: { hour: number; clicks: number }[];
+};
+
 export type ApiError = { code: string; message: string };
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: ApiError };
@@ -52,4 +65,8 @@ export function createLink(apiKey: string, input: CreateLinkInput): Promise<ApiR
 export async function listLinks(apiKey: string): Promise<ApiResult<Link[]>> {
   const result = await request<{ links: Link[] }>('/api/links', apiKey);
   return result.ok ? { ok: true, value: result.value.links } : result;
+}
+
+export function getLinkStats(apiKey: string, code: string): Promise<ApiResult<LinkStats>> {
+  return request<LinkStats>(`/api/links/${encodeURIComponent(code)}/stats`, apiKey);
 }
