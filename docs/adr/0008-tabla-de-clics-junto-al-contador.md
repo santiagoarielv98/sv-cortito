@@ -55,7 +55,8 @@ el `UPDATE` del contador, que se mantiene.**
   categorías.
 - **Índice cubriente `(link_code) INCLUDE (clicked_at, device, country)`** (medido en #20): las
   estadísticas no tocarían la tabla (`Index Only Scan`), y el enlace más popular baja de 947 a 100
-  páginas leídas, pero el índice ocupa 6,3 veces más y lo paga cada redirección. Se mantiene
+  páginas leídas, pero el índice ocupa 6,3 veces más y lo pagaría cada redirección
+  (sin medir; lo dirá k6 en la v3). Se mantiene
   `(link_code)`; se revisa en la v3 con las pruebas de carga
   ([nota](../aprendizajes/explain-de-las-agregaciones.md)).
 

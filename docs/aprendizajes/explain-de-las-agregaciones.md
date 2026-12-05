@@ -61,7 +61,7 @@ En bash o Git Bash, desde la raíz del repo (el `<` no funciona en PowerShell):
 
 ```sh
 docker compose up -d db                       # solo Postgres
-cp .env.example .env                          # DATABASE_URL y ADMIN_API_KEY de local
+cp -n .env.example .env                       # si no tienes .env: DATABASE_URL y ADMIN_API_KEY
 pnpm install
 pnpm --filter @sv-cortito/api db:migrate      # crea las tablas
 pnpm --filter @sv-cortito/api bot --seed 2020 --links 1000 --clicks 100000 --days 30
