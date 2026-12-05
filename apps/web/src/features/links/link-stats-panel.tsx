@@ -14,6 +14,11 @@ type Props = {
 
 const numberFormat = new Intl.NumberFormat('es');
 
+const unexpectedError: ApiError = {
+  code: 'unexpected',
+  message: 'No se pudieron mostrar las analíticas. Inténtalo de nuevo.',
+};
+
 function countClicks(clicks: number): string {
   return `${numberFormat.format(clicks)} ${clicks === 1 ? 'clic' : 'clics'}`;
 }
@@ -30,15 +35,21 @@ export function LinkStatsPanel({ apiKey, code, onClose, onUnauthorized }: Props)
 
   useEffect(() => {
     let isStale = false;
-    void getLinkStats(apiKey, code).then((result) => {
-      if (isStale) return;
-      if (result.ok) {
-        setState({ status: 'loaded', view: toLinkStatsView(result.value) });
-        return;
-      }
-      if (result.error.code === 'unauthorized') onUnauthorized();
-      setState({ status: 'failed', error: result.error });
-    });
+    void getLinkStats(apiKey, code)
+      .then((result) => {
+        if (isStale) return;
+        if (result.ok) {
+          setState({ status: 'loaded', view: toLinkStatsView(result.value) });
+          return;
+        }
+        if (result.error.code === 'unauthorized') onUnauthorized();
+        setState({ status: 'failed', error: result.error });
+      })
+      // Un fallo inesperado al preparar la vista no puede dejar el panel en «Cargando…».
+      .catch(() => {
+        if (isStale) return;
+        setState({ status: 'failed', error: unexpectedError });
+      });
     return () => {
       isStale = true;
     };
