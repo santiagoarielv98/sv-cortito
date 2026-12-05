@@ -57,7 +57,9 @@ function botAlias(seed: number, n: number): ShortCode {
 /**
  * Crea los enlaces `bot-<semilla>-<n>` al inicio de la ventana y genera `config.clicks` visitas con
  * la distribución configurada, en orden cronológico y avanzando el reloj simulado visita a visita.
- * Si alguno de esos enlaces ya existe, no escribe nada.
+ * Si alguno de esos enlaces ya existe al empezar, no escribe nada. Si otro proceso con la misma
+ * semilla compite o el bot se corta a medias, pueden quedar enlaces o clics escritos y la semilla
+ * queda gastada: una nueva ejecución falla con `seed-already-used`.
  */
 export async function runTrafficBot(
   { links, createLink, resolveLink, clock, today }: TrafficBotDependencies,
