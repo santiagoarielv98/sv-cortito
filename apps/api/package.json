@@ -7,7 +7,8 @@
     "start": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts"
+    "db:migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
+    "bot": "node --env-file-if-exists=../../.env src/traffic-bot.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
