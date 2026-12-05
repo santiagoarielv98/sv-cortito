@@ -1,0 +1,151 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "responde 302": {
+                    "id": "89648d8991603754c0a91aaae55c6c68",
+                    "passes": 18999,
+                    "fails": 0,
+                    "name": "responde 302",
+                    "path": "::responde 302"
+                }
+            }
+    },
+    "metrics": {
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 19000,
+            "value": 0
+        },
+        "http_reqs{scenario:medicion}": {
+            "count": 14244,
+            "rate": 355.1985718606729,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_duration{scenario:medicion}": {
+            "med": 102.1386675,
+            "p(95)": 138.93763314999998,
+            "p(99)": 163.1891812,
+            "avg": 105.24888338170464,
+            "max": 258.726846,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0.04050705752631578,
+            "max": 44.162734
+        },
+        "http_req_duration{expected_response:true}": {
+            "max": 258.726846,
+            "med": 102.236606,
+            "p(95)": 139.22643829999998,
+            "p(99)": 163.13718186999992,
+            "avg": 105.35283201257899
+        },
+        "http_req_blocked": {
+            "med": 0.001893,
+            "p(95)": 0.003496,
+            "p(99)": 0.006062199999999967,
+            "avg": 0.049817557736842225,
+            "max": 44.954628
+        },
+        "vus": {
+            "min": 50,
+            "max": 50,
+            "value": 50
+        },
+        "checks": {
+            "passes": 18999,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_sending": {
+            "p(99)": 0.038506399999999934,
+            "avg": 0.012095816315789452,
+            "max": 42.885207,
+            "med": 0.005911,
+            "p(95)": 0.012915499999999993
+        },
+        "data_received": {
+            "count": 11343169,
+            "rate": 282861.3752579512
+        },
+        "http_req_receiving": {
+            "med": 0.070349,
+            "p(95)": 0.12125925,
+            "p(99)": 0.14664988999999987,
+            "avg": 0.07646678963157878,
+            "max": 1.296544
+        },
+        "http_req_failed{scenario:medicion}": {
+            "passes": 0,
+            "fails": 14244,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "data_sent": {
+            "count": 1349178,
+            "rate": 33644.06759237847
+        },
+        "http_req_duration": {
+            "p(99)": 163.13718186999992,
+            "avg": 105.35283201257899,
+            "max": 258.726846,
+            "med": 102.236606,
+            "p(95)": 139.22643829999998
+        },
+        "http_reqs": {
+            "count": 19000,
+            "rate": 473.7975895361405
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0,
+            "max": 0,
+            "med": 0
+        },
+        "iteration_duration": {
+            "med": 102.345561,
+            "p(95)": 139.5890893,
+            "p(99)": 164.00050836000003,
+            "avg": 105.5184005379235,
+            "max": 258.791232
+        },
+        "iterations": {
+            "count": 18999,
+            "rate": 473.7726528209018
+        },
+        "http_req_waiting": {
+            "med": 102.15755999999999,
+            "p(95)": 139.13509704999998,
+            "p(99)": 163.06231182999997,
+            "avg": 105.26426940663174,
+            "max": 258.669903
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "NrT79gp"
+        ]
+    }
+}
