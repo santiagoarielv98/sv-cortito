@@ -118,7 +118,8 @@ La demo no tiene visitas reales, así que un bot las simula con una semilla fija
 mismo tráfico. Crea los enlaces `bot-<semilla>-1`, `bot-<semilla>-2`… y les reparte visitas de los
 últimos días con pesos por país, dispositivo y hora. Va en proceso y no por HTTP: usa los mismos
 casos de uso que la redirección con un reloj simulado, que es lo que permite fechar visitas en el
-pasado. Lee la configuración del `.env`, como `db:migrate`: usa `DATABASE_URL`, pero también exige
+pasado ([ADR 0009](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md),
+[nota](docs/aprendizajes/aleatoriedad-con-semilla-y-reloj-inyectado.md)). Lee la configuración del `.env`, como `db:migrate`: usa `DATABASE_URL`, pero también exige
 `ADMIN_API_KEY` porque valida la configuración entera de la API.
 
 ```sh
@@ -180,7 +181,8 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md),
 [despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md) (aparcado),
 [despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
-[tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md). Explicaciones
+[tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
+[bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
 
 ## Cómo lo construí
