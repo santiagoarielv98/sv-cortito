@@ -45,6 +45,10 @@ describe('loadConfig', () => {
     }
   });
 
+  it('falla si LINK_CACHE_TTL_SECONDS está vacía, en vez de desactivar la caché en silencio', () => {
+    expect(() => loadConfig({ ...validEnv, LINK_CACHE_TTL_SECONDS: '' })).toThrow(/LINK_CACHE_TTL_SECONDS/);
+  });
+
   it('falla si falta DATABASE_URL', () => {
     expect(() => loadConfig({ ADMIN_API_KEY: validEnv.ADMIN_API_KEY })).toThrow(/DATABASE_URL/);
   });

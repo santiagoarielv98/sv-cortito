@@ -11,7 +11,12 @@ const configSchema = z.object({
   // Opcional: sin Redis no hay caché y la API funciona como en la v2 (así sigue el despliegue en Render).
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   // 0 desactiva la caché aunque haya Redis: sirve para comparar con y sin caché en el mismo commit.
-  LINK_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).default(300),
+  // Solo dígitos y no z.coerce.number(): Number('') es 0 y una variable vacía apagaría la caché sin avisar.
+  LINK_CACHE_TTL_SECONDS: z
+    .string()
+    .regex(/^\d+$/, 'debe ser un entero de 0 en adelante')
+    .transform(Number)
+    .default(300),
 });
 
 export type Config = {
