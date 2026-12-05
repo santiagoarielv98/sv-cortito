@@ -46,6 +46,28 @@ macOS) puede escribir en `resultados/` sin más. En Docker sobre Linux la carpet
 los permisos del host: añade `--user "$(id -u):$(id -g)"` después de `run` para que k6 escriba
 como tu usuario.
 
+## Comparar sin caché y con caché
+
+`sin-cache.env` (`LINK_CACHE_TTL_SECONDS=0`) y `con-cache.env` (`LINK_CACHE_TTL_SECONDS=300`)
+eligen la configuración sin editar `compose.yaml`. `--env-file` sustituye al `.env` de la raíz
+para la interpolación de `compose.yaml`, y la única variable que interpola es
+`LINK_CACHE_TTL_SECONDS`: por eso solo cambia el TTL.
+
+```
+docker compose --env-file carga/sin-cache.env up --build --detach --wait
+docker compose --env-file carga/con-cache.env up --build --detach --wait
+```
+
+Antes y después de cada ejecución de k6, cuenta las claves de Redis:
+
+```
+docker compose exec redis redis-cli dbsize
+```
+
+Sin caché debe dar 0 y con caché más de 0; si no cuadra, la ejecución se descarta. Los resúmenes
+se guardan como `resultados/<config>-<patrón>-<n>.json`, con `<config>` = `sin-cache` o
+`con-cache` (por ejemplo, `resultados/con-cache-reparto-2.json`).
+
 ## Cómo leer el resumen
 
 - p50, p95 y p99: `http_req_duration{scenario:medicion}` (`med`, `p(95)`, `p(99)`).
