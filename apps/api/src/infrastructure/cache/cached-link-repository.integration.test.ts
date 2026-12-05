@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { count, eq } from 'drizzle-orm';
 import { pino } from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -181,6 +182,35 @@ describe('redirección con la caché', () => {
       expect(res.status).toBe(302);
       expect(elapsedMs).toBeLessThan(500);
       expect((await postgresLinks.findByCode('colgado' as ShortCode))?.clicks).toBe(1);
+    } finally {
+      hung.close();
+      await proxy.close();
+    }
+  });
+
+  it('con Redis colgado avisa una vez por racha de fallos, no en cada visita', async () => {
+    const target = new URL(testRedisUrl);
+    const proxy = await startFreezableProxy({ host: target.hostname, port: Number(target.port) });
+    const hung = connectTestRedis(proxy.url);
+    const warnings: string[] = [];
+    try {
+      await hung.connect();
+      const links = cachedLinkRepository({
+        links: postgresLinks,
+        redis: hung.redis,
+        ttlSeconds: TTL_SECONDS,
+        logger: pino({ level: 'warn' }, { write: (line: string) => warnings.push(line) }),
+      });
+      await postgresLinks.insert(aLink('avisos'));
+      proxy.freeze();
+
+      for (let i = 0; i < 3; i++) {
+        expect(await links.findByCode('avisos' as ShortCode)).not.toBeNull();
+      }
+      // Margen para que venzan también las escrituras en caché.
+      await sleep(300);
+
+      expect(warnings).toHaveLength(1);
     } finally {
       hung.close();
       await proxy.close();

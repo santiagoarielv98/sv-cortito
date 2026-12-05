@@ -58,12 +58,22 @@ type Dependencies = {
  * se editan). Si Redis falla, se lee de Postgres: la caché nunca rompe la redirección.
  */
 export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Dependencies): LinkRepository {
+  // Un aviso por racha de fallos: con Redis colgado, cada visita fallaría y llenaría los logs.
+  // La racha acaba con el primer comando que responde.
+  let isFailureReported = false;
+  function reportFailure(error: unknown, operation: 'read' | 'write'): void {
+    if (isFailureReported) return;
+    isFailureReported = true;
+    logger.warn({ err: error, operation }, 'link cache failing, links are read from postgres');
+  }
+
   async function readCached(code: ShortCode): Promise<Link | null> {
     let raw: string | null;
     try {
       raw = await withTimeout(redis.get(`link:${code}`), REDIS_TIMEOUT_MS);
+      isFailureReported = false;
     } catch (error) {
-      logger.warn({ err: error }, 'link cache read failed');
+      reportFailure(error, 'read');
       return null;
     }
     if (raw === null) return null;
@@ -83,8 +93,9 @@ export function cachedLinkRepository({ links, redis, ttlSeconds, logger }: Depen
         }),
         REDIS_TIMEOUT_MS,
       );
+      isFailureReported = false;
     } catch (error) {
-      logger.warn({ err: error }, 'link cache write failed');
+      reportFailure(error, 'write');
     }
   }
 

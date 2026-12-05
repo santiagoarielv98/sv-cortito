@@ -57,6 +57,8 @@ infraestructura y Redis opcional.**
     `@redis/client` 5.12.5).
   - `client.on('error', …)` es obligatorio (sin él node-redis tumba el proceso) y registra **un**
     `warn` por caída, no uno por reintento; al volver Redis se registra `redis ready` y se rearma.
+  - Igual en el decorador: si un `GET` o `SET` falla o vence, se registra **un** `warn` por racha
+    de fallos (no uno por visita); la racha acaba con el primer comando que responde.
   - El cliente se cierra en el apagado ordenado, junto al pool de Postgres, con `destroy()` y no con
     `close()`: `close()` espera a que se vacíe la cola y con Redis colgado no terminaría. Lo que se
     pierde es caché.
