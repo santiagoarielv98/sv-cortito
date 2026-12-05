@@ -1,4 +1,4 @@
-/* Solo tokens semánticos de tokens.css (regla del sistema de diseño del portfolio). */
+/* Solo tokens semánticos de tokens.css (paleta Material, ADR 0006). */
 
 *,
 *::before,
@@ -17,6 +17,7 @@ body {
 h1,
 h2 {
   font-family: var(--font-display);
+  font-weight: 500;
   line-height: 1.2;
   margin: 0;
 }
@@ -129,18 +130,27 @@ input:user-invalid {
 
 .button {
   font: inherit;
-  font-weight: 600;
+  /* Botón «contained» de MUI: mayúsculas, peso 500, sombra que sube al pasar el ratón. */
+  font-weight: 500;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  box-shadow: var(--shadow-sm);
+  transition:
+    background-color 150ms,
+    box-shadow 150ms;
   background: var(--accent);
   color: var(--accent-fg);
   border: none;
   border-radius: var(--radius-sm);
-  padding: 0.625rem 1rem;
+  padding: 0.5rem 1.375rem;
   cursor: pointer;
   align-self: flex-start;
 }
 
 .button:hover {
   background: var(--accent-hover);
+  box-shadow: var(--shadow-md);
 }
 
 .button:disabled {
@@ -149,18 +159,20 @@ input:user-invalid {
 }
 
 .button-small {
-  padding: 0.25rem 0.75rem;
-  font-size: 0.875rem;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.8125rem;
 }
 
 .button-ghost {
-  background: var(--accent-soft);
-  color: var(--accent-soft-fg);
+  background: transparent;
+  color: var(--accent-text);
+  box-shadow: none;
 }
 
+/* Botón «text» de MUI: sin sombra, fondo suave al pasar el ratón. */
 .button-ghost:hover {
   background: var(--accent-soft);
-  text-decoration: underline;
+  box-shadow: none;
 }
 
 .callout {

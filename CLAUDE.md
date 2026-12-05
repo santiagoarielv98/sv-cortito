@@ -39,8 +39,9 @@ pnpm build                  # build de la web
 
 - Claude escribe el código (también el núcleo); Santiago pide explicaciones cuando las quiere.
   Los conceptos nuevos se explican con `/explicame`, que decide y deja ADR y nota.
-- `tokens.css` de la web es copia del portfolio: solo tokens semánticos, elevación con sombra,
-  `--accent-text` para texto. Página nueva de la web = añadirla a `e2e/` con axe.
+- `tokens.css` de la web usa la paleta Material de MUI (ADR 0006), ya no es copia del portfolio:
+  solo tokens semánticos, elevación con sombra, `--accent-text` para texto. Página nueva de la
+  web = añadirla a `e2e/` con axe.
 - Rutas nuevas de primer nivel (`/algo`) = añadir `algo` a los alias reservados en
   `domain/short-code.ts`; si no, un alias podría taparla. La redirección `/:code` va la última.
 - Cada concepto nuevo deja ADR si hay decisión, diagrama en el README y nota en
