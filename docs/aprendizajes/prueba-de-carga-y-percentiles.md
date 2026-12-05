@@ -649,7 +649,7 @@ Resultado de `limite-1.json`, con todos los umbrales en verde:
 | 429 con `Retry-After` válido (1–60) | 50      | `visitas_429_con_retry_after.count`, `retry_after_valido.passes` |
 | Otro estado                         | 0       | `visitas_otro_estado.count`                                      |
 | Peticiones fallidas                 | 0 / 151 | `http_req_failed` (`passes` / `passes + fails`)                  |
-| Duración de las 150 visitas         | ~0,44 s | 150 / `iterations.rate` (342,9/s)                                |
+| Duración de la prueba (con setup)   | ~0,44 s | 150 / `iterations.rate` (342,9/s)                                |
 
 - Las 151 peticiones son las 150 visitas más el `POST` del `setup()`.
 - Exactamente el límite (100) pasa y el resto (50) se rechaza: la ejecución cayó entera dentro de
@@ -670,7 +670,8 @@ recibiría 429. Una ejecución de `reparto` con cada uno:
 | limite-cero-con-cache-reparto-1 | 25,76 | 30,13 | 33,89 | 56 978  | 1 899,3                     | 0 %     | 0                            |
 
 Escenario `medicion`, latencias en ms truncadas a dos decimales, como en el resto de la nota. Las
-dos son válidas: umbrales en verde, checks al 100 % y `http_req_failed` a 0.
+dos son válidas: umbrales en verde, checks al 100 % y `http_req_failed` a 0. Las claves
+`ratelimit:*` no salen del JSON: las contó el orquestador con `redis-cli --scan` al terminar.
 
 **Cómo leerlas**: es **una sola ejecución por configuración**. Comprueban que con el límite a 0 la
 prueba sigue dando 0 % de errores y que, con caché, no se crea ninguna clave del límite. **No** son

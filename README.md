@@ -35,7 +35,7 @@ Redis); las discontinuas, que la caché y la base de datos implementan el puerto
 
 La caché de enlaces en Redis (v3, cache-aside,
 [ADR 0010](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
-[nota](docs/aprendizajes/cache-aside-con-redis.md)). Solo envuelve la lectura del enlace en la
+[nota](docs/aprendizajes/cache-aside-con-redis.md)) es opcional y solo envuelve la lectura del enlace en la
 redirección; el clic se sigue escribiendo en Postgres. Sin `REDIS_URL` o con
 `LINK_CACHE_TTL_SECONDS=0`, `main.ts` no la crea y todo va directo a Postgres, como en la demo de
 Render. Medida con k6, no se puede afirmar que mejore la redirección

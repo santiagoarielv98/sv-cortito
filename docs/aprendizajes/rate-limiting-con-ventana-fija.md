@@ -119,7 +119,7 @@ El límite protege la redirección; si falla, la redirección no puede fallar co
 
 En Render la app está detrás de un proxy: la conexión TCP la abre el proxy, así que la IP del
 socket es la suya para **todas** las visitas. Con el límite activo, todos compartirían un contador
-y, al llegar a 600, la redirección daría 429 a todo el mundo. Leer `X-Forwarded-For` lo resolvería
+y, al llegar al límite, la redirección daría 429 a todo el mundo. Leer `X-Forwarded-For` lo resolvería
 solo si nadie pudiera saltarse el proxy, y `*.onrender.com` es accesible directamente. Por eso
 `RATE_LIMIT_PER_MINUTE` vale 0 por defecto, la demo no lo tiene y
 [`docs/despliegue.md`](../despliegue.md) avisa de no activarlo detrás de un proxy. En local no hay
