@@ -32,7 +32,8 @@ async function createLinkWithVisits(request: APIRequestContext, visits: (keyof t
 async function openStats(page: Page, alias: string) {
   await page.getByRole('button', { name: `Ver analíticas de /${alias}` }).click();
   const panel = page.getByRole('region', { name: `Analíticas de /${alias}` });
-  await expect(panel.getByText('Cargando…')).toHaveCount(0);
+  // Esperar a una tabla concreta: «Cargando…» ausente también se cumple antes de que el panel exista.
+  await expect(panel.getByRole('table', { name: 'Por dispositivo' })).toBeVisible();
   return panel;
 }
 
@@ -107,6 +108,7 @@ test('una clave caducada en las analíticas vuelve al formulario de clave', asyn
 
   await expect(page.getByLabel('Clave de administración')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('La clave no es válida');
+  await expect(page.getByRole('region', { name: `Analíticas de /${alias}` })).toHaveCount(0);
 });
 
 test('una clave incorrecta vuelve al formulario con un aviso', async ({ page }) => {
@@ -136,8 +138,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('panel de analíticas de un enlace', async ({ page, request }) => {
       const alias = await createLinkWithVisits(request, ['mobile', 'desktop']);
       await signIn(page);
-      const panel = await openStats(page, alias);
-      await expect(panel.getByRole('table', { name: 'Por dispositivo' })).toBeVisible();
+      await openStats(page, alias);
       await expectNoAccessibilityViolations(page);
     });
 
