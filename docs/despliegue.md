@@ -54,6 +54,33 @@ gh variable set PUBLIC_URL --body https://<tu-servicio>.onrender.com
 gh workflow run smoke.yml
 ```
 
+## Redis: opcional y fuera de Render
+
+La caché de enlaces de la v3 ([ADR 0010](adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md))
+usa Redis **solo si existe `REDIS_URL`**. En Render no se define: no hay Redis alojado, no hay
+coste y la app se comporta exactamente como en la v2 (`render.yaml` no cambia). Redis corre en
+local con `docker compose` y en el CI.
+
+Si algún día se quiere caché en la demo pública, basta con un Redis alojado y añadir `REDIS_URL`
+en **Environment**. Si Redis cae, la redirección sigue leyendo de Postgres (fallo abierto).
+
+## Variables de entorno
+
+La fuente de verdad es el esquema de
+[`apps/api/src/config.ts`](../apps/api/src/config.ts): si una variable no es válida, la API no
+arranca y dice cuál.
+
+| Variable                 | Obligatoria | Por defecto             | Efecto                                                                                                   |
+| ------------------------ | ----------- | ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | Sí          | —                       | Conexión a Postgres (`postgres://` o `postgresql://`)                                                    |
+| `ADMIN_API_KEY`          | Sí          | —                       | Clave de la API de administración (`/api/*`); 32 caracteres como mínimo                                  |
+| `PUBLIC_BASE_URL`        | No          | `http://localhost:3000` | URL pública con la que se construyen los enlaces cortos (`http` o `https`)                               |
+| `PORT`                   | No          | `3000`                  | Puerto en el que escucha la API                                                                          |
+| `LOG_LEVEL`              | No          | `info`                  | Nivel de log de pino (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`)                      |
+| `WEB_DIST_DIR`           | No          | Sin definir             | Carpeta con la web compilada que sirve la API; la imagen Docker ya la define                             |
+| `REDIS_URL`              | No          | Sin definir             | Redis para la caché de enlaces (`redis://` o `rediss://`). Sin ella no hay caché, como en la v2          |
+| `LINK_CACHE_TTL_SECONDS` | No          | `300`                   | Segundos que un enlace se queda en la caché. `0` la desactiva aunque haya `REDIS_URL` (entero, mínimo 0) |
+
 ## Día a día
 
 | Necesito…                    | Cómo                                                                                                     |

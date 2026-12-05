@@ -11,7 +11,8 @@ apps/api/src/
   domain/          ShortCode, Link, Result: puro, sin dependencias
   application/     casos de uso (createLink, resolveLink, listLinks) y puertos
   infrastructure/  http (Hono + OpenAPI, sirve la web) · database (Drizzle, migraciones)
-  test-support/    repositorio en memoria, app de pruebas, setup de integración
+                   · cache (Redis opcional: decorador cache-aside del repositorio, ADR 0010)
+  test-support/    repositorio en memoria, app de pruebas, setup de integración, Redis de pruebas
   main.ts          composition root · migrate.ts: aplica migraciones
 apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
 apps/web/src/      React + Vite por features (session, links) · lib/api.ts · styles/tokens.css
@@ -31,11 +32,11 @@ docs/agents/        config de las skills de Pocock (tracker, etiquetas, glosario
 ## Comandos
 
 ```
-docker compose up --build   # todo: Postgres + API en :3000
-docker compose up -d db     # solo Postgres, para pnpm dev y los tests de integración
+docker compose up --build      # todo: Postgres + Redis + API en :3000
+docker compose up -d db redis  # Postgres y Redis, para pnpm dev y los tests de integración
 pnpm dev                    # API :3000 + Vite :5173 con recarga (lee .env)
 pnpm check                  # el gate: typecheck + lint + prettier + tests unitarios
-pnpm test:integration       # *.integration.test.ts contra Postgres real (aplica migraciones)
+pnpm test:integration       # *.integration.test.ts contra Postgres y Redis reales (aplica migraciones)
 pnpm test:e2e               # Playwright + axe contra docker compose (levantarlo antes)
 pnpm build                  # build de la web
 ```
