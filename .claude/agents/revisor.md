@@ -33,3 +33,13 @@ ticket. No editas archivos.
 Lista de hallazgos, del más grave al menos: `archivo:línea · problema · escenario que falla ·
 arreglo propuesto`, marcando cada uno como **bloqueante** o **menor**. Si no hay bloqueantes,
 dilo en una línea: «Sin bloqueantes». No inventes problemas para rellenar.
+
+## Comandos de terminal
+
+Los permisos del bucle (`.claude/settings.json`) solo aceptan comandos que empiecen como su lista
+y deniegan sin preguntar todo lo demás. Por eso:
+
+- Ya estás en la raíz del repo: nada de `git -C <ruta>`, `cd` ni rutas absolutas delante.
+- Nada de `$(...)`, `--repo` ni `-R`: `gh` deduce el repo solo.
+- Un comando por llamada, sin `&&`, `;` ni pipes.
+- Si algo se deniega, no lo reformules para colarlo: dilo en tu informe y sigue con lo demás.

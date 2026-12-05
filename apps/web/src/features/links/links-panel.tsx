@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { listLinks, type ApiError, type Link } from '../../lib/api.ts';
 import { CreateLinkForm } from './create-link-form.tsx';
+import { LinkStatsPanel } from './link-stats-panel.tsx';
 import { LinksTable } from './links-table.tsx';
 
 type ListState =
@@ -37,6 +38,20 @@ export function LinksPanel({ apiKey, onUnauthorized }: Props) {
     };
   }, [apiKey, onUnauthorized, version]);
 
+  const [statsCode, setStatsCode] = useState<string | null>(null);
+  // El botón que abrió las analíticas: al cerrarlas, el foco vuelve a él y no se pierde en la página.
+  const statsTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  function showStats(code: string, trigger: HTMLButtonElement) {
+    statsTriggerRef.current = trigger;
+    setStatsCode(code);
+  }
+
+  function closeStats() {
+    setStatsCode(null);
+    statsTriggerRef.current?.focus();
+  }
+
   return (
     <>
       <CreateLinkForm apiKey={apiKey} onCreated={refresh} onUnauthorized={onUnauthorized} />
@@ -54,8 +69,19 @@ export function LinksPanel({ apiKey, onUnauthorized }: Props) {
             {list.error.message}
           </p>
         )}
-        {list.status === 'loaded' && <LinksTable links={list.links} />}
+        {list.status === 'loaded' && <LinksTable links={list.links} onShowStats={showStats} />}
       </section>
+
+      {statsCode !== null && (
+        // `key`: al elegir otro enlace, el panel empieza de cero (cargando) en lugar de mostrar el anterior.
+        <LinkStatsPanel
+          key={statsCode}
+          apiKey={apiKey}
+          code={statsCode}
+          onClose={closeStats}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
     </>
   );
 }

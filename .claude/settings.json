@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Read", "Edit", "Write", "Glob", "Grep",
+      "Bash(pnpm:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
+      "Bash(git show:*)", "Bash(git branch:*)", "Bash(git switch:*)", "Bash(git add:*)",
+      "Bash(git commit:*)", "Bash(git fetch:*)", "Bash(git pull --ff-only:*)",
+      "Bash(git rev-parse:*)", "Bash(git push:*)",
+      "Bash(gh repo view:*)", "Bash(gh issue:*)", "Bash(gh label list:*)",
+      "Bash(gh pr create:*)", "Bash(gh pr view:*)", "Bash(gh pr list:*)",
+      "Bash(gh pr checks:*)", "Bash(gh pr ready:*)", "Bash(gh pr edit:*)",
+      "Bash(gh pr comment:*)", "Bash(gh run view:*)", "Bash(gh run list:*)",
+      "Bash(docker compose:*)", "Bash(docker ps:*)", "Bash(docker info:*)",
+      "Bash(curl --fail http://localhost:*)", "Bash(curl -s http://localhost:*)",
+      "Bash(k6:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(mkdir:*)"
+    ],
+    "deny": [
+      "Bash(gh pr merge:*)", "Bash(gh api:*)", "Bash(gh workflow run:*)",
+      "Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git push origin main:*)",
+      "Bash(git reset --hard:*)", "Bash(git switch main:*)", "Bash(git merge:*)",
+      "Bash(git rebase:*)", "Bash(docker compose down -v:*)",
+      "Bash(terraform:*)", "Bash(aws:*)", "Read(./.env)", "Read(./.env.*)"
+    ]
+  }
+}

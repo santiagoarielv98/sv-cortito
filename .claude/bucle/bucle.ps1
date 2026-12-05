@@ -34,8 +34,26 @@ for ($i = 1; $i -le $Max; $i++) {
   Write-Host "`n=== Iteración $i de $Max · $Version · log: $log ===" -ForegroundColor Cyan
 
   # dontAsk: lo que no esté permitido en .claude/settings.json se deniega sin preguntar.
-  $out = $prompt | claude -p --permission-mode dontAsk --output-format text 2>&1 | Tee-Object -FilePath $log
-  $text = $out -join "`n"
+  # stream-json escribe un evento JSON por línea según ocurre: si la iteración se corta, el log
+  # conserva lo hecho hasta ahí (con text solo había salida al final).
+  $text = ''
+  $prompt | claude -p --permission-mode dontAsk --output-format stream-json --verbose 2>&1 | ForEach-Object {
+    $line = "$_"
+    Add-Content -Path $log -Value $line -Encoding utf8
+    try { $evt = $line | ConvertFrom-Json -ErrorAction Stop } catch { Write-Host $line; return }
+    if ($evt.type -eq 'assistant') {
+      foreach ($c in $evt.message.content) {
+        if ($c.type -eq 'tool_use') { Write-Host "  · $($c.name)" -ForegroundColor DarkGray }
+        elseif ($c.type -eq 'text' -and -not $evt.parent_tool_use_id) { Write-Host $c.text }
+      }
+    }
+    # El marcador se busca solo en el resultado final, no en lo que se diga por el camino.
+    if ($evt.type -eq 'result') {
+      $text = "$($evt.result)"
+      # Lo que dontAsk denegó: pista directa de qué falta (o sobra) en .claude/settings.json.
+      foreach ($d in $evt.permission_denials) { Write-Host "  Denegado: $($d.tool_name) $($d.tool_input | ConvertTo-Json -Compress)" -ForegroundColor Yellow }
+    }
+  }
 
   if ($text -match '<promise>COMPLETE</promise>') { Write-Host "Versión $Version terminada: revisa el PR." -ForegroundColor Green; exit 0 }
   if ($text -match '<promise>BLOCKED</promise>')  { Write-Host 'Bloqueado: necesita una decisión tuya (mira el log y los issues ready-for-human).' -ForegroundColor Yellow; exit 2 }

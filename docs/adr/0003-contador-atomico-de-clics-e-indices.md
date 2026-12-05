@@ -1,7 +1,8 @@
 # ADR 0003: Contador atómico de clics en la fila del enlace
 
 - Fecha: 2026-11-29
-- Estado: Aceptada
+- Estado: Aceptada; revisada por [ADR 0008](0008-tabla-de-clics-junto-al-contador.md) (tabla de
+  clics junto al contador)
 
 ## Contexto
 

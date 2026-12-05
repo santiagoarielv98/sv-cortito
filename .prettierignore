@@ -7,3 +7,5 @@ test-results
 playwright-report
 # Skills de terceros (mattpocock/skills, MIT): se copian tal cual para poder actualizarlas
 .claude/skills
+# Permisos del bucle: los edita y revisa solo Santiago, los agentes no pueden reformatearlos
+.claude/settings.json

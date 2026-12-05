@@ -1,7 +1,7 @@
 # Roadmap · sv-cortito
 
-> v1 · 2026-11-29. Acortador de enlaces con analíticas. Lo que lo hace serio: medir, optimizar y
-> demostrarlo con números.
+> v1 · 2026-11-29 · v2 · 2026-12-05 (pendiente de merge). Acortador de enlaces con analíticas. Lo
+> que lo hace serio: medir, optimizar y demostrarlo con números.
 
 ## Versiones
 
@@ -51,9 +51,35 @@ Desde la fase 3 el código lo escribe Claude y Santiago pide explicaciones cuand
 - [ ] Dominio propio (opcional).
 - [x] Caso de estudio en el portfolio (`santiagoarielv/src/content/proyectos/sv-cortito.mdx`).
 
+## v2: estado
+
+Completada en la rama `v2`, **pendiente de merge** (PR #15). Spec en [`specs/v2.md`](specs/v2.md)
+y resumen para revisarla en [`versiones/v2.md`](versiones/v2.md). Tickets #16–#21 cerrados; gate
+completo en verde el 2026-12-05 (149 unitarios, 20 de integración, 12 e2e).
+
+- [x] Cada clic guarda hora, dispositivo y país en la tabla `clicks`, en la misma transacción que
+      el contador ([ADR 0008](adr/0008-tabla-de-clics-junto-al-contador.md)).
+- [x] `GET /api/links/{code}/stats` y panel de analíticas en la web, con axe en claro y oscuro.
+- [x] Bot de tráfico reproducible
+      ([ADR 0009](adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md)).
+- [x] `EXPLAIN` de las agregaciones documentado
+      ([nota](aprendizajes/explain-de-las-agregaciones.md)); se mantiene el índice `(link_code)`.
+- [ ] «El panel refleja la distribución del bot», solo a medias: hay un test de integración
+      (estadísticas = resumen del bot) y un e2e del panel con tráfico conocido, pero no un e2e del
+      panel con tráfico del bot. Lo decide Santiago en el PR.
+
+Quedó fuera (spec, «Fuera de alcance»): país de las visitas reales, filtros por fechas, panel
+global, caché y k6 (v3), clics por eventos (v4) y ejecutar el bot contra producción.
+
 ## Preguntas abiertas
 
 - Dominio: `cortito.dev` y `cortito.app` no tienen registro en RDAP (2026-11-29), lo que sugiere
   que están libres; falta confirmarlo y ver el precio en un registrador. `cortito.com`,
   `.link`, `.ar` y `.xyz` están registrados. `.io`, `.me`, `.to` y `.lat` no se pudieron
   comprobar por RDAP.
+- País de las visitas reales: en la v2 queda «Desconocido» (#21). Una cabecera de proxy
+  (Cloudflare `CF-IPCountry`) solo sería fiable si `*.onrender.com` no fuera accesible
+  directamente; la otra vía es una base GeoIP local. Revisarlo si el despliegue cambia.
+- ¿Se ejecuta el bot contra la base de datos de producción (Neon) para que la demo pública tenga
+  datos? Escribiría enlaces `bot-…` y clics simulados en el plan gratuito (1 GB). No se ha hecho;
+  lo decide Santiago.

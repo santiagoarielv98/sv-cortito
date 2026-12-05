@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pino } from 'pino';
 import { describe, expect, it } from 'vitest';
 import { createLinkUseCase } from '../../application/create-link.ts';
+import { getLinkStatsUseCase } from '../../application/get-link-stats.ts';
 import { listLinksUseCase } from '../../application/list-links.ts';
 import { resolveLinkUseCase } from '../../application/resolve-link.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
@@ -26,6 +27,7 @@ function appServing(webDistDir: string) {
     createLink: createLinkUseCase({ links, clock, generateCode: () => 'abc1234' as ShortCode, ownHost: 'x' }),
     resolveLink: resolveLinkUseCase({ links, clock }),
     listLinks: listLinksUseCase({ links }),
+    getLinkStats: getLinkStatsUseCase({ links }),
     publicBaseUrl: new URL('http://localhost'),
     adminApiKey: 'k'.repeat(32),
     logger: pino({ level: 'silent' }),

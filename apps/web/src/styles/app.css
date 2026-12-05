@@ -243,3 +243,61 @@ th {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Panel de analíticas: barras con HTML y CSS; los números van siempre en la tabla. */
+.stats-total {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.stats-wide {
+  grid-column: 1 / -1;
+}
+
+caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.5rem;
+}
+
+.stats-table tbody th {
+  color: var(--fg);
+  font-weight: 400;
+}
+
+/* La columna de clics se queda con el ancho sobrante: ahí va la barra. */
+.stats-table td {
+  width: 100%;
+}
+
+.bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bar-track {
+  flex: 1;
+  min-width: 4rem;
+  height: 0.5rem;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.bar-value {
+  min-width: 3ch;
+}

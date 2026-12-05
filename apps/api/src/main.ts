@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { pino } from 'pino';
 import { createLinkUseCase } from './application/create-link.ts';
+import { getLinkStatsUseCase } from './application/get-link-stats.ts';
 import { listLinksUseCase } from './application/list-links.ts';
 import { resolveLinkUseCase } from './application/resolve-link.ts';
 import { loadConfig } from './config.ts';
@@ -30,6 +31,7 @@ const app = createApp({
   }),
   resolveLink: resolveLinkUseCase({ links, clock }),
   listLinks: listLinksUseCase({ links }),
+  getLinkStats: getLinkStatsUseCase({ links }),
   publicBaseUrl: config.publicBaseUrl,
   adminApiKey: config.adminApiKey,
   logger,

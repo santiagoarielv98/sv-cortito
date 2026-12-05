@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ShortCode } from '../../domain/short-code.ts';
 import { inMemoryLinkRepository } from '../../test-support/in-memory-link-repository.ts';
 import { authHeaders, buildTestApp, TEST_ADMIN_KEY } from '../../test-support/test-app.ts';
 
@@ -124,7 +125,106 @@ describe('GET /api/links', () => {
 
   it('pide la clave', async () => {
     const { app } = setup();
+    const wrongKey = { Authorization: `Bearer ${TEST_ADMIN_KEY}x` };
+
     expect((await app.request('/api/links')).status).toBe(401);
+    expect((await app.request('/api/links', { headers: wrongKey })).status).toBe(401);
+  });
+});
+
+describe('GET /api/links/{code}/stats', () => {
+  const iPhone =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const stats = (app: ReturnType<typeof setup>['app'], code: string) =>
+    app.request(`/api/links/${code}/stats`, { headers: authHeaders });
+
+  it('devuelve el total y los clics por país, dispositivo y hora UTC', async () => {
+    const { app, create } = setup(['abc1234']);
+    await create({ targetUrl: 'https://example.com' });
+    await app.request('/abc1234', { headers: { 'User-Agent': iPhone } });
+    await app.request('/abc1234', { headers: { 'User-Agent': iPhone } });
+
+    const res = await stats(app, 'abc1234');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      code: 'abc1234',
+      totalClicks: 2,
+      byCountry: [{ country: null, clicks: 2 }],
+      byDevice: [{ device: 'mobile', clicks: 2 }],
+      // El reloj de las pruebas marca las 12:00 UTC.
+      byHour: Array.from({ length: 24 }, (_, hour) => ({ hour, clicks: hour === 12 ? 2 : 0 })),
+    });
+  });
+
+  it('ordena de más a menos clics, en empate por clave y con el país desconocido al final', async () => {
+    const { app, create, links } = setup(['abc1234']);
+    await create({ targetUrl: 'https://example.com' });
+    const code = 'abc1234' as ShortCode;
+    for (const country of [null, 'UY', 'AR', 'ES', 'ES']) {
+      await links.recordClick({ code, clickedAt: now, device: 'desktop', country });
+    }
+
+    const res = await stats(app, 'abc1234');
+
+    expect(await res.json()).toMatchObject({
+      byCountry: [
+        { country: 'ES', clicks: 2 },
+        { country: 'AR', clicks: 1 },
+        { country: 'UY', clicks: 1 },
+        { country: null, clicks: 1 },
+      ],
+    });
+  });
+
+  it('da las estadísticas de un enlace caducado', async () => {
+    let current = now;
+    const links = inMemoryLinkRepository();
+    const app = buildTestApp({ links, now: () => current, codes: ['abc1234'] });
+    await app.request('/api/links', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ targetUrl: 'https://example.com', expiresAt: '2026-12-02T00:00:00Z' }),
+    });
+    await app.request('/abc1234');
+    current = new Date('2026-12-03T00:00:00Z');
+
+    const res = await stats(app, 'abc1234');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ code: 'abc1234', totalClicks: 1 });
+  });
+
+  it('responde 404 si el enlace no existe', async () => {
+    const { app } = setup();
+
+    const res = await stats(app, 'nada123');
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: 'not-found' } });
+  });
+
+  it('responde 400 si el código está mal formado', async () => {
+    const { app } = setup();
+
+    const res = await stats(app, 'no.vale');
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'invalid-code' } });
+  });
+
+  it('pide la clave', async () => {
+    const { app, create } = setup(['abc1234']);
+    await create({ targetUrl: 'https://example.com' });
+
+    const withoutKey = await app.request('/api/links/abc1234/stats');
+    const wrongKey = await app.request('/api/links/abc1234/stats', {
+      headers: { Authorization: `Bearer ${TEST_ADMIN_KEY}x` },
+    });
+
+    expect(withoutKey.status).toBe(401);
+    expect(wrongKey.status).toBe(401);
+    expect(await wrongKey.json()).toMatchObject({ error: { code: 'unauthorized' } });
   });
 });
 
@@ -139,6 +239,19 @@ describe('GET /:code', () => {
     expect(res.headers.get('Location')).toBe('https://example.com/destino');
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(links.all()[0]?.clicks).toBe(1);
+  });
+
+  it('registra el clic con el dispositivo del User-Agent, la hora del reloj y sin país', async () => {
+    const { app, create, links } = setup(['abc1234']);
+    await create({ targetUrl: 'https://example.com/destino' });
+    const android =
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+    await app.request('/abc1234', { headers: { 'User-Agent': android } });
+
+    expect(links.recordedClicks()).toEqual([
+      { code: 'abc1234', clickedAt: now, device: 'mobile', country: null },
+    ]);
   });
 
   it('responde 404 en HTML si no existe', async () => {
@@ -182,8 +295,26 @@ describe('documentación', () => {
     const res = await app.request('/openapi.json');
     const doc = (await res.json()) as { paths: Record<string, Record<string, unknown>> };
 
-    expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(['/api/links', '/{code}']));
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining(['/api/links', '/api/links/{code}/stats', '/{code}']),
+    );
     expect(Object.keys(doc.paths['/api/links'] ?? {})).toEqual(expect.arrayContaining(['get', 'post']));
+  });
+
+  it('documenta la respuesta y los errores de las estadísticas', async () => {
+    const { app } = setup();
+
+    const res = await app.request('/openapi.json');
+    const doc = (await res.json()) as {
+      paths: Record<string, { get?: { responses: Record<string, unknown> } }>;
+    };
+
+    expect(Object.keys(doc.paths['/api/links/{code}/stats']?.get?.responses ?? {})).toEqual([
+      '200',
+      '400',
+      '401',
+      '404',
+    ]);
   });
 
   it('sirve la referencia de la API en /docs', async () => {

@@ -14,7 +14,11 @@ export function registerRedirectRoute(app: OpenAPIHono, deps: { resolveLink: Res
     const code = parseShortCode(c.req.param('code'));
     if (code === null) return c.html(notFoundPage, 404);
 
-    const result = await deps.resolveLink(code);
+    // País desconocido en la v2: no hay una fuente fiable sin tratar la IP (spec v2, #21).
+    const result = await deps.resolveLink(code, {
+      userAgent: c.req.header('User-Agent') ?? null,
+      country: null,
+    });
     if (!result.ok) {
       return result.error === 'expired' ? c.html(expiredPage, 410) : c.html(notFoundPage, 404);
     }

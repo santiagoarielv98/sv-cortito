@@ -9,7 +9,12 @@ function formatExpiry(expiresAt: string | null, now: Date): string {
   return date <= now ? `Caducó el ${dateFormat.format(date)}` : dateFormat.format(date);
 }
 
-export function LinksTable({ links }: { links: Link[] }) {
+type Props = {
+  links: Link[];
+  onShowStats: (code: string, trigger: HTMLButtonElement) => void;
+};
+
+export function LinksTable({ links, onShowStats }: Props) {
   if (links.length === 0) {
     return <p className="muted">Todavía no hay enlaces. Crea el primero arriba.</p>;
   }
@@ -27,6 +32,7 @@ export function LinksTable({ links }: { links: Link[] }) {
             </th>
             <th scope="col">Creado</th>
             <th scope="col">Caduca</th>
+            <th scope="col">Analíticas</th>
           </tr>
         </thead>
         <tbody>
@@ -43,6 +49,18 @@ export function LinksTable({ links }: { links: Link[] }) {
               <td className="numeric">{numberFormat.format(link.clicks)}</td>
               <td>{dateFormat.format(new Date(link.createdAt))}</td>
               <td>{formatExpiry(link.expiresAt, now)}</td>
+              <td>
+                <button
+                  type="button"
+                  className="button button-ghost button-small"
+                  aria-label={`Ver analíticas de /${link.code}`}
+                  onClick={(event) => {
+                    onShowStats(link.code, event.currentTarget);
+                  }}
+                >
+                  Ver analíticas
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

@@ -23,8 +23,10 @@ una spec escrita y sus tickets publicados; no escribes código de la app.
   de dependencias, con las etiquetas `ready-for-agent`, `enhancement` y la de la versión (`v2`…).
   Cada issue usa la plantilla de `to-tickets` y enlaza la spec. Los bloqueos con
   `gh issue edit <n> --add-blocked-by <m>` o, si falla, la línea `Blocked by: #m`.
-- Si un ticket necesita una decisión que cambia el rumbo (stack, servicio de pago, dato
-  personal), etiquétalo `ready-for-human` y explica en el cuerpo qué hay que decidir.
+- Decide tú lo que cambie el rumbo con la opción más simple que cumpla el roadmap y los
+  principios, y déjalo en la sección «Decisiones» de la spec con la alternativa descartada.
+  Solo es `ready-for-human` lo que un agente no puede hacer: servicios de pago, recursos en AWS,
+  secretos o credenciales.
 
 ## Reglas
 
@@ -35,3 +37,13 @@ una spec escrita y sus tickets publicados; no escribes código de la app.
 - Tickets pequeños: cada uno cabe en una sesión nueva y deja el CI en verde.
 - Antes de crear issues, comprueba el repo con `gh repo view --json nameWithOwner`.
 - Devuelve un resumen: ruta de la spec y lista `#n título (bloqueado por …)`.
+
+## Comandos de terminal
+
+Los permisos del bucle (`.claude/settings.json`) solo aceptan comandos que empiecen como su lista
+y deniegan sin preguntar todo lo demás. Por eso:
+
+- Ya estás en la raíz del repo: nada de `git -C <ruta>`, `cd` ni rutas absolutas delante.
+- Nada de `$(...)`, `--repo` ni `-R`: `gh` deduce el repo solo.
+- Un comando por llamada, sin `&&`, `;` ni pipes.
+- Si algo se deniega, no lo reformules para colarlo: dilo en tu informe y sigue con lo demás.

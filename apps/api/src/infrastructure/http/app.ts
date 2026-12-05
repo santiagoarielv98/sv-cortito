@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Logger } from 'pino';
 import type { CreateLink } from '../../application/create-link.ts';
+import type { GetLinkStats } from '../../application/get-link-stats.ts';
 import type { ListLinks } from '../../application/list-links.ts';
 import type { ResolveLink } from '../../application/resolve-link.ts';
 import { errorBody } from './errors.ts';
@@ -16,6 +17,7 @@ export type AppDependencies = {
   createLink: CreateLink;
   resolveLink: ResolveLink;
   listLinks: ListLinks;
+  getLinkStats: GetLinkStats;
   publicBaseUrl: URL;
   adminApiKey: string;
   logger: Logger;
@@ -70,7 +72,8 @@ export function createApp(deps: AppDependencies): OpenAPIHono {
     info: {
       title: 'cortito',
       version: '1.0.0',
-      description: 'Acortador de enlaces con analíticas. Crear y listar requiere la clave de administración.',
+      description:
+        'Acortador de enlaces con analíticas. Crear, listar y ver estadísticas requiere la clave de administración.',
     },
   });
   app.get('/docs', Scalar({ url: '/openapi.json', pageTitle: 'cortito · API' }));

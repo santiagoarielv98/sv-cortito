@@ -9,10 +9,12 @@ Comprueba `gh repo view --json nameWithOwner`.
 
 ## 1. Rama y PR de la versión
 
-- Si la rama `{{VERSION}}` no existe en `origin`, créala desde `origin/main`, súbela
-  (`git push -u origin {{VERSION}}`) y abre un PR **en borrador** hacia `main` titulado
-  «{{VERSION}}: <resumen del roadmap>». Si existe, `git switch {{VERSION}}` y
+- Si la rama `{{VERSION}}` no existe en `origin`, créala desde `origin/main` y súbela
+  (`git push -u origin {{VERSION}}`). Si existe, `git switch {{VERSION}}` y
   `git pull --ff-only`.
+- Después, y aparte de lo anterior (una iteración anterior pudo cortarse entre los dos pasos):
+  si `gh pr list --head {{VERSION}} --state open` no devuelve ninguno, abre un PR **en
+  borrador** hacia `main` titulado «{{VERSION}}: <resumen del roadmap>».
 - Nunca trabajes en `main`, nunca mergees, nunca fuerces un push.
 
 ## 2. ¿Hay spec y tickets?
@@ -79,6 +81,13 @@ Cuando no quedan tickets abiertos de `{{VERSION}}`:
 
 - Sin trailers `Co-Authored-By` ni menciones a IA en commits, issues o PRs.
 - No toques AWS, `infra/aws/` ni el portfolio. No leas `.env`.
-- Si algo necesita una decisión de Santiago, no la tomes: `ready-for-human` y `BLOCKED`.
+- Decisiones de producto o técnicas: tómalas tú con la opción más simple que cumpla la spec y
+  los principios, déjalas en un ADR (o en el comentario del issue si son menores) y añádelas a
+  la sección «Decisiones tomadas por los agentes» de `docs/versiones/{{VERSION}}.md`. Santiago
+  las revisa al leer ese resumen antes de mergear. Solo es `ready-for-human` + `BLOCKED` lo que
+  un agente no puede hacer: crear recursos en AWS, gastar dinero, secretos o credenciales, o
+  cambiar `.claude/settings.json`.
+- Un comando por llamada a Bash: sin `&&`, `;` ni pipes. Los permisos solo aceptan una cadena si
+  cada comando que la forma está permitido, así que encadenar hace que se deniegue entera.
 - Tu última línea es exactamente una de: `<promise>CONTINUE</promise>`,
   `<promise>BLOCKED</promise>` o `<promise>COMPLETE</promise>`.

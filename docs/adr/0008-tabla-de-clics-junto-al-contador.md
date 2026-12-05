@@ -1,0 +1,78 @@
+# ADR 0008: Tabla de clics junto al contador
+
+- Fecha: 2026-12-05
+- Estado: Aceptada
+- Revisa: [ADR 0003](0003-contador-atomico-de-clics-e-indices.md), que ya anunciaba esta tabla para
+  la v2
+
+## Contexto
+
+La v2 promete analíticas por país, dispositivo y hora (spec `docs/specs/v2.md`). Con el contador
+`clicks` de la v1 solo se sabe cuántas veces se abrió un enlace, no cuándo ni desde qué. Hace
+falta guardar cada clic, sin convertir la visita en un dato personal, y sin que el total y el
+detalle se desincronicen cuando llegan muchas redirecciones a la vez. Explicación de la
+transacción en `docs/aprendizajes/transaccion-contador-y-fila-de-clic.md`.
+
+## Decisión
+
+**Una tabla `clicks` con una fila por redirección contada, escrita en la misma transacción que
+el `UPDATE` del contador, que se mantiene.**
+
+- Columnas: `id bigint generated always as identity`, `link_code` (clave ajena a `links`),
+  `clicked_at timestamptz`, `device text` con `CHECK` sobre `desktop | mobile | tablet | other` y
+  `country char(2)` nulo (ISO 3166-1 alfa-2). Índice `clicks_link_code_idx` por el código: las
+  estadísticas siempre filtran por enlace.
+- El puerto `LinkRepository` cambia `incrementClicks(code)` por `recordClick(click)`. Postgres
+  hace `UPDATE links SET clicks = clicks + 1` e `INSERT INTO clicks` dentro de
+  `db.transaction`: o se guardan los dos o ninguno. El repositorio en memoria hace lo mismo.
+- El dispositivo lo decide `classifyDevice` (dominio) con reglas explícitas sobre el
+  `User-Agent`; los rastreadores y las vistas previas de enlaces caen en `other`. Sin librerías.
+- El país de las visitas reales es `null` en la v2 (decidido en la spec, #21). Solo el bot de
+  tráfico aporta país.
+- **Se mantiene el contador** `clicks`: el listado lo sigue leyendo de la fila del enlace, y
+  contar filas de `clicks` por enlace en cada listado sería más caro cuanto más tráfico haya.
+  Además conserva los clics anteriores a la v2, que no tienen fila.
+- **No se guarda la IP ni el `User-Agent` completo**: con la IP (o con un `User-Agent` raro) una
+  visita puede identificar a una persona. Para las analíticas basta con la categoría del
+  dispositivo, y un dato que no se guarda no se puede filtrar ni hay que justificarlo.
+- `device` como `text` + `CHECK` en vez de `pgEnum`: añadir una categoría es cambiar una
+  restricción, no un `ALTER TYPE`, y la lista sale de la misma constante del dominio
+  (`DEVICE_TYPES`).
+
+## Alternativas consideradas
+
+- **Quitar el contador y contar filas**: una sola fuente de verdad, pero el listado haría un
+  `count(*)` por enlace y los clics de la v1 desaparecerían.
+- **Escribir el contador y la fila sin transacción**: si el `INSERT` falla después del `UPDATE`,
+  el total sube y el desglose no; con concurrencia ya no cuadrarían. El test «si la fila del clic
+  no se puede guardar, el contador no cambia» lo comprueba.
+- **Una sola sentencia con CTE** (`WITH u AS (UPDATE … RETURNING code) INSERT … SELECT … FROM u`):
+  también es atómica y ahorra viajes a la BD, pero se lee peor que dos sentencias dentro de una
+  transacción explícita. Se puede revisar si la v3 mide que esos viajes importan.
+- **Guardar el `User-Agent` completo y clasificar al leer**: permitiría reclasificar, pero guarda
+  un dato que puede identificar al visitante.
+- **Librería de análisis de `User-Agent`**: más precisa, pero es una dependencia nueva para cuatro
+  categorías.
+- **Índice cubriente `(link_code) INCLUDE (clicked_at, device, country)`** (medido en #20): las
+  estadísticas no tocarían la tabla (`Index Only Scan`), y el enlace más popular baja de 947 a 100
+  páginas leídas, pero el índice ocupa 6,3 veces más y lo pagaría cada redirección
+  (sin medir; lo dirá k6 en la v3). Se mantiene
+  `(link_code)`; se revisa en la v3 con las pruebas de carga
+  ([nota](../aprendizajes/explain-de-las-agregaciones.md)).
+
+## Consecuencias
+
+- Positivas: total y desglose cuadran con concurrencia (test de 100 redirecciones simultáneas →
+  contador 100 y 100 filas); la visita no guarda datos personales; el esquema muestra a simple
+  vista qué se guarda.
+- Negativas / lo que aceptamos:
+  - Cada redirección hace dos escrituras y una transacción: algo más de latencia y una fila más
+    por clic. La tabla crece con el tráfico.
+  - El contador y las filas pueden diferir en los enlaces con clics de la v1: esa diferencia son
+    los «clics sin detalle».
+  - **Limitación conocida**: desde iPadOS 13, Safari en iPad envía el mismo `User-Agent` que
+    Safari en macOS, así que esos iPad se clasifican como `desktop`. Distinguirlos exigiría
+    JavaScript en el navegador (pantalla táctil), y la redirección es un 302 sin página.
+  - Las reglas del clasificador son heurísticas: un navegador raro puede caer en `other`.
+- Cuándo revisarla: si la prueba de carga de la v3 muestra que la transacción es el cuello de
+  botella, o en la v4, cuando los clics vayan por eventos.

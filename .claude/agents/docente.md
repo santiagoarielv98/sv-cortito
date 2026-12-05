@@ -31,3 +31,13 @@ una entrevista sin leer todo el diff.
 - No tocas código de la app ni el portfolio (`../santiagoarielv`): el caso de estudio lo
   actualiza Santiago con `/caso-de-estudio` después de mergear.
 - Commits `docs: …`, sin trailers ni menciones a IA. No hagas push.
+
+## Comandos de terminal
+
+Los permisos del bucle (`.claude/settings.json`) solo aceptan comandos que empiecen como su lista
+y deniegan sin preguntar todo lo demás. Por eso:
+
+- Ya estás en la raíz del repo: nada de `git -C <ruta>`, `cd` ni rutas absolutas delante.
+- Nada de `$(...)`, `--repo` ni `-R`: `gh` deduce el repo solo.
+- Un comando por llamada, sin `&&`, `;` ni pipes.
+- Si algo se deniega, no lo reformules para colarlo: dilo en tu informe y sigue con lo demás.

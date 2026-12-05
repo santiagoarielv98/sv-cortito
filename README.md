@@ -4,15 +4,19 @@ Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas 
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 > Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
-> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). Siguiente versión: bot de tráfico y panel de analíticas ([roadmap](docs/roadmap.md)).
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). **v2 terminada en la rama `v2`, pendiente de merge**: bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md), [roadmap](docs/roadmap.md)).
 
-## Qué hace (v1)
+## Qué hace
 
 - Crea un enlace corto, con alias y caducidad opcionales.
 - Redirige con `302` y cuenta cada clic; `404` si no existe y `410` si caducó.
 - Lista los enlaces con sus clics.
 - API documentada con OpenAPI (`/docs`) e interfaz web en React.
-- Crear y listar requieren una clave de administración; seguir un enlace es público.
+- Crear, listar y ver analíticas requieren una clave de administración; seguir un enlace es
+  público.
+- **v2**: guarda cada clic con su hora, dispositivo y país (sin IP ni `User-Agent` completo) y
+  muestra por enlace un panel de analíticas por país, dispositivo y hora UTC.
+- **v2**: un bot reproducible genera tráfico de prueba con una distribución conocida.
 
 ## Arquitectura
 
@@ -37,7 +41,7 @@ sequenceDiagram
     participant C as sv-cortito
     participant D as destino.com
     N->>C: GET /x7k
-    Note over C: busca x7k · ¿caducó? · clicks + 1
+    Note over C: busca x7k · ¿caducó? · registra el clic
     C-->>N: 302 Location: destino · Cache-Control: no-store
     N->>D: GET /
 ```
@@ -48,6 +52,37 @@ sequenceDiagram
   caducar.
 - El clic se suma con `UPDATE … SET clicks = clicks + 1`: con visitas simultáneas no se pierde
   ninguno.
+
+## Flujo de un clic (v2)
+
+```mermaid
+flowchart LR
+    R["GET /x7k<br/>(User-Agent)"] --> U["resolveLink<br/>dispositivo + hora del reloj"]
+    U --> T
+    subgraph T["Una transacción en PostgreSQL"]
+        direction TB
+        C["links.clicks + 1"]
+        F["fila en clicks<br/>hora · dispositivo · país"]
+    end
+    T --> S["Estadísticas<br/>por país, dispositivo y hora"]
+    S --> P["Panel de analíticas"]
+```
+
+- El contador y la fila de clic se escriben en la misma transacción: o los dos o ninguno, así el
+  total y el desglose cuadran aunque lleguen 100 visitas a la vez
+  ([ADR 0008](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
+  [nota](docs/aprendizajes/transaccion-contador-y-fila-de-clic.md)).
+- El dispositivo (`desktop`, `mobile`, `tablet`, `other`) se deduce del `User-Agent`; no se guarda
+  ni la IP ni el `User-Agent` completo. El país de las visitas reales queda como desconocido.
+- `GET /api/links/{code}/stats` lee el contador y las tres agregaciones en una sola transacción
+  `REPEATABLE READ`, y agrupa la hora en UTC
+  ([nota](docs/aprendizajes/niveles-de-aislamiento-y-hora-utc.md)). Medido con
+  `EXPLAIN (ANALYZE, BUFFERS)` sobre 100 000 clics: el índice por `link_code` deja un enlace típico
+  en 34 páginas leídas frente a 938 sin él
+  ([nota](docs/aprendizajes/explain-de-las-agregaciones.md)).
+- En la web, «Ver analíticas» abre un panel bajo la lista con el total y tres tablas con barras
+  HTML/CSS (país, dispositivo, hora UTC), sin librería de gráficas y revisado con axe
+  ([nota](docs/aprendizajes/graficas-de-barras-accesibles-sin-libreria.md)).
 
 ## Cómo levantarlo
 
@@ -84,14 +119,49 @@ pnpm --filter @sv-cortito/api db:migrate
 pnpm dev                       # API en :3000 y Vite en :5173, con recarga
 ```
 
+### Tráfico de prueba con el bot
+
+La demo no tiene visitas reales, así que un bot las simula con una semilla fija: misma semilla,
+mismo tráfico. Crea los enlaces `bot-<semilla>-1`, `bot-<semilla>-2`… y les reparte visitas de los
+últimos días con pesos por país, dispositivo y hora. Va en proceso y no por HTTP: usa los mismos
+casos de uso que la redirección con un reloj simulado, que es lo que permite fechar visitas en el
+pasado ([ADR 0009](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md),
+[nota](docs/aprendizajes/aleatoriedad-con-semilla-y-reloj-inyectado.md)). Lee la configuración del `.env`, como `db:migrate`: usa `DATABASE_URL`, pero también exige
+`ADMIN_API_KEY` porque valida la configuración entera de la API.
+
+```sh
+docker compose up --build -d                  # Postgres y la app en :3000, con las migraciones
+pnpm --filter @sv-cortito/api bot --seed 42   # 5 enlaces y 500 clics de los últimos 7 días
+```
+
+Al terminar imprime, por enlace, los clics por país, dispositivo y hora UTC. Para comprobarlo en
+el panel, abre <http://localhost:3000>, introduce la clave y pulsa «Ver analíticas» en un enlace
+`bot-42-…`: los números son los mismos que imprimió el bot.
+
+Opciones (todas opcionales):
+
+- `--seed 42`: semilla del generador; también forma parte del alias.
+- `--links 5`: enlaces que crea. Los clics se reparten con pesos 1, 1/2, 1/3…: el primero recibe
+  muchos y el último pocos, como pasa con los enlaces de verdad.
+- `--clicks 500`: clics en total.
+- `--days 7`: días completos hacia atrás (UTC) por los que se reparten los clics.
+- `--countries ES=35,AR=25,MX=20,US=12,DE=8`: pesos por país, con códigos ISO de dos letras.
+- `--devices desktop=35,mobile=55,tablet=8,other=2`: pesos por dispositivo; el que no aparece
+  queda con 0.
+- `--hours 1,1,1,…`: 24 pesos separados por comas, de las 00 a las 23 UTC (por defecto, un valle
+  de madrugada y un pico por la tarde-noche).
+
+Si los enlaces de esa semilla ya existen, el bot no escribe nada y termina con error: usa otra
+semilla o vacía la base de datos con `docker compose down -v`.
+
 ## Cómo sabremos que funciona
 
-| Comprobación           | Comando                                   | Qué demuestra                                                                                                                                           |
-| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 73 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401) |
-| 9 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 clics simultáneos → exactamente 100                                          |
-| 8 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador y accesibilidad WCAG AA (axe) en claro y oscuro                                                                          |
-| CI                     | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                  |
+| Comprobación            | Comando                                   | Qué demuestra                                                                                                                                                                                                                                    |
+| ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 149 tests unitarios     | `pnpm check` (+ tipos, lint, formato)     | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija |
+| 20 tests de integración | `pnpm test:integration`                   | Contra Postgres real: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic; `byHour` igual con otra zona horaria; estadísticas = resumen del bot, cifra a cifra                     |
+| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`) | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                        |
+| CI                      | GitHub Actions                            | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                           |
 
 ## Despliegue
 
@@ -117,8 +187,11 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [códigos y redirección](docs/adr/0002-codigos-aleatorios-base62-y-redireccion-302.md),
 [conteo de clics e índices](docs/adr/0003-contador-atomico-de-clics-e-indices.md),
 [despliegue en AWS](docs/adr/0004-desplegar-en-aws-con-ecs-fargate-rds-y-cloudfront.md) (aparcado),
-[despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md). Explicaciones
-de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/).
+[despliegue gratuito](docs/adr/0005-desplegar-gratis-en-render-y-neon.md),
+[tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
+[bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md). Explicaciones
+de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/); resumen de cada versión en
+[`docs/versiones/`](docs/versiones/).
 
 ## Cómo lo construí
 
