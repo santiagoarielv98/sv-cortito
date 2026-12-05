@@ -58,9 +58,9 @@ Límites del plan gratuito (documentación oficial consultada el 2026-11-29):
 `docker compose` y k6 en la misma máquina de escritorio
 ([informe](../aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)):
 
-- **Medir en local bastó para comparar** sin caché y con caché en el mismo commit: 12 ejecuciones
-  válidas con 0 % de errores, y las comprobadas con la ley de Little cuadran. No hizo falta otro entorno
-  para tener un resultado.
+- **Medir en local bastó para descartar una mejora grande** de la caché en el mismo commit: 12
+  ejecuciones válidas con 0 % de errores, y las comprobadas con la ley de Little cuadran. **No
+  bastó para medir una del 8–15 %**.
 - **Pero muestra el límite de una máquina compartida**: una ronda salió perturbada por algo de
   fuera de los contenedores que no se pudo identificar, y hubo que descartarla y repetirla.
   Además, la configuración sin caché rindió menos que la línea base de la v2 con el mismo código
