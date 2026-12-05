@@ -72,7 +72,10 @@ flowchart LR
   ni la IP ni el `User-Agent` completo. El país de las visitas reales queda como desconocido.
 - `GET /api/links/{code}/stats` lee el contador y las tres agregaciones en una sola transacción
   `REPEATABLE READ`, y agrupa la hora en UTC
-  ([nota](docs/aprendizajes/niveles-de-aislamiento-y-hora-utc.md)).
+  ([nota](docs/aprendizajes/niveles-de-aislamiento-y-hora-utc.md)). Medido con
+  `EXPLAIN (ANALYZE, BUFFERS)` sobre 100 000 clics: el índice por `link_code` deja un enlace típico
+  en 34 páginas leídas frente a 938 sin él
+  ([nota](docs/aprendizajes/explain-de-las-agregaciones.md)).
 - En la web, «Ver analíticas» abre un panel bajo la lista con el total y tres tablas con barras
   HTML/CSS (país, dispositivo, hora UTC), sin librería de gráficas y revisado con axe
   ([nota](docs/aprendizajes/graficas-de-barras-accesibles-sin-libreria.md)).
