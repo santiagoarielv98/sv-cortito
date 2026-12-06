@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Click } from '../../domain/click.ts';
 import type { RedisClient } from '../cache/redis-client.ts';
+import { isDataOrIntegrityError, sqlStateOf } from '../database/postgres-errors.ts';
 import { CLICK_GROUP, CLICK_STREAM, parseClickEvent } from './click-event.ts';
 
 type Dependencies = {
@@ -95,21 +96,48 @@ export function clickQueueConsumer({
     }
     const entries = readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
     if (entries.length === 0) return 0;
+    await record(entries);
+    return entries.length;
+  }
 
-    const batch: Click[] = [];
+  /** Escribe las entradas en Postgres y solo después las confirma y las borra del stream. */
+  async function record(entries: { id: string; message: unknown }[]): Promise<void> {
+    const batch: { entryId: string; click: Click }[] = [];
     for (const { id, message } of entries) {
       const click = parseClickEvent(message);
       // Una entrada mal formada es un fallo del programa: reintentarla bloquearía la cola para
       // siempre. Se confirma con las demás y se avisa con su id, sin su contenido.
       if (click === null)
         logger.warn({ stream, entryId: id }, 'invalid click event discarded from the queue');
-      else batch.push(click);
+      else batch.push({ entryId: id, click });
     }
-    await links.recordClicks(batch);
+    try {
+      await links.recordClicks(batch.map(({ click }) => click));
+    } catch (error) {
+      // Conexión caída, timeout…: al bucle, sin confirmar; los eventos siguen pendientes.
+      if (!isDataOrIntegrityError(error)) throw error;
+      // Lote envenenado: un evento que Postgres rechaza (un enlace borrado, por ejemplo) haría fallar
+      // la transacción entera para siempre. Uno a uno se escriben los demás y se descarta ese.
+      await recordOneByOne(batch);
+    }
     // Solo tras confirmar la transacción: si algo falla antes, los eventos siguen pendientes.
     const ids = entries.map(({ id }) => id);
     await redis.multi().xAck(stream, group, ids).xDel(stream, ids).exec();
-    return entries.length;
+  }
+
+  async function recordOneByOne(batch: { entryId: string; click: Click }[]): Promise<void> {
+    for (const { entryId, click } of batch) {
+      try {
+        await links.recordClicks([click]);
+      } catch (error) {
+        if (!isDataOrIntegrityError(error)) throw error;
+        // Sin `err`: el mensaje de Drizzle y el `detail` de Postgres llevan los datos del evento.
+        logger.warn(
+          { stream, entryId, sqlState: sqlStateOf(error) },
+          'click event rejected by postgres discarded from the queue',
+        );
+      }
+    }
   }
 
   let isRunning = false;

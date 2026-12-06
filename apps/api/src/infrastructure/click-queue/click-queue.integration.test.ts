@@ -237,6 +237,26 @@ describe('cola de clics', () => {
     expect(warnings[0]).toContain(badId);
   });
 
+  it('un lote con un evento de un enlace inexistente escribe los demás, confirma y avisa sin el contenido', async () => {
+    const code = await insertLink('existe');
+    const warnings: string[] = [];
+    const { consumer } = await newConsumer({ logger: warningsLogger(warnings) });
+    await queued().recordClicks([aClick(code), aClick(code)]);
+    // Un código válido pero sin enlace: Postgres rechaza la fila por la clave foránea (SQLSTATE 23503).
+    const orphanId = await redis.xAdd(stream, '*', toClickEventFields(aClick('huerfano' as ShortCode)));
+    await queued().recordClicks([aClick(code)]);
+
+    expect(await consumer.processBatch()).toBe(4);
+
+    expect(await counter(code)).toBe(3);
+    expect(await rowCount(code)).toBe(3);
+    expect(await redis.xLen(stream)).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(orphanId);
+    expect(warnings[0]).toContain('23503');
+    expect(warnings[0]).not.toContain('huerfano');
+  });
+
   it('el bucle del consumidor escribe lo publicado sin que nadie vacíe la cola', async () => {
     const code = await insertLink('bucle');
     const { consumer } = await newConsumer();
