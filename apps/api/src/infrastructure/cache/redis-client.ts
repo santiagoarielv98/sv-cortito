@@ -2,8 +2,9 @@ import type { Logger } from 'pino';
 import { createClient } from 'redis';
 
 /**
- * Cliente de Redis pensado para la caché (ADR 0010) y el límite de visitas: los dos pueden fallar sin
- * romper la redirección.
+ * Cliente de Redis pensado para la caché (ADR 0010), el límite de visitas y la cola de clics (v4):
+ * los tres pueden fallar sin romper la redirección (sin Redis, los clics se escriben directo en
+ * Postgres).
  * No conecta: quien lo crea llama a `connect()` sin esperarlo, y mientras no esté listo los comandos
  * fallan al momento en vez de quedarse en cola.
  */
@@ -23,7 +24,10 @@ export function createRedisClient(url: string, logger: Logger) {
   client.on('error', (error: unknown) => {
     if (isOutageReported) return;
     isOutageReported = true;
-    logger.warn({ err: error }, 'redis unavailable, the redirect works without cache or rate limit');
+    logger.warn(
+      { err: error },
+      'redis unavailable, the redirect works without cache, rate limit or click queue (clicks are written directly to postgres)',
+    );
   });
   client.on('ready', () => {
     isOutageReported = false;

@@ -26,6 +26,10 @@ export type LinkRepository = {
    * cada enlace los que se guardaron de verdad. Idempotente por `eventId`: un evento ya registrado
    * (en otra llamada o repetido en el lote) no suma ni deja otra fila. Si falla un clic, no queda
    * nada del lote. Un lote vacío no hace nada.
+   *
+   * Con la cola de clics (v4), la versión decorada puede volver antes de que el clic esté guardado:
+   * lo publica en Redis y un consumidor lo escribe después, así que el contador y las estadísticas
+   * pueden ir unos instantes por detrás de las visitas.
    */
   recordClicks(clicks: readonly Click[]): Promise<void>;
   listRecent(limit: number): Promise<Link[]>;

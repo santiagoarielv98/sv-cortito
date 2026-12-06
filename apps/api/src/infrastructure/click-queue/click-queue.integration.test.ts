@@ -1,0 +1,340 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { count, eq } from 'drizzle-orm';
+import { pino, type Logger } from 'pino';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { LinkRepository } from '../../application/ports.ts';
+import type { Click } from '../../domain/click.ts';
+import type { ShortCode } from '../../domain/short-code.ts';
+import { connectTestDatabase } from '../../test-support/database.ts';
+import { startFreezableProxy } from '../../test-support/freezable-proxy.ts';
+import { connectTestRedis, testRedisUrl } from '../../test-support/redis.ts';
+import { buildTestApp } from '../../test-support/test-app.ts';
+import type { RedisClient } from '../cache/redis-client.ts';
+import { postgresLinkRepository } from '../database/postgres-link-repository.ts';
+import { clicks } from '../database/schema.ts';
+import { toClickEventFields } from './click-event.ts';
+import { clickQueueConsumer, type ClickQueueConsumer } from './click-queue-consumer.ts';
+import { queuedLinkRepository } from './queued-link-repository.ts';
+
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+
+const { pool, db, truncate } = connectTestDatabase();
+const { redis, connect, flush, close } = connectTestRedis();
+const postgresLinks = postgresLinkRepository(db);
+const silent: Logger = pino({ level: 'silent' });
+
+// Nombres únicos por test: ni otra API conectada al mismo Redis ni otro fichero les afectan.
+let stream: string;
+let group: string;
+// Lo que cada test abre (clientes, consumidores, proxies) se cierra al acabar, aunque falle.
+let cleanups: (() => Promise<void> | void)[] = [];
+
+beforeAll(connect);
+beforeEach(async () => {
+  await truncate();
+  await flush();
+  stream = `click-events-test-${randomUUID()}`;
+  group = `click-recorder-test-${randomUUID()}`;
+});
+afterEach(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+  cleanups = [];
+});
+afterAll(async () => {
+  close();
+  await pool.end();
+});
+
+function warningsLogger(warnings: string[]): Logger {
+  return pino({ level: 'warn' }, { write: (line: string) => warnings.push(line) });
+}
+
+async function insertLink(code: string): Promise<ShortCode> {
+  await postgresLinks.insert({
+    code: code as ShortCode,
+    targetUrl: 'https://example.com/',
+    createdAt: new Date('2026-12-01T12:00:00.000Z'),
+    expiresAt: null,
+    clicks: 0,
+  });
+  return code as ShortCode;
+}
+
+function aClick(code: ShortCode, overrides: Partial<Click> = {}): Click {
+  return {
+    eventId: randomUUID(),
+    code,
+    clickedAt: new Date('2026-12-06T10:00:00.000Z'),
+    device: 'desktop',
+    country: null,
+    ...overrides,
+  };
+}
+
+function queued(client: RedisClient = redis, logger = silent): LinkRepository {
+  return queuedLinkRepository({ links: postgresLinks, redis: client, stream, logger });
+}
+
+/** Un consumidor con su propia conexión, como en main.ts. Se detiene (y la cierra) al acabar el test. */
+async function newConsumer(
+  options: { logger?: Logger; connected?: boolean } = {},
+): Promise<{ consumer: ClickQueueConsumer; client: ReturnType<typeof connectTestRedis> }> {
+  const client = connectTestRedis();
+  if (options.connected ?? true) await client.connect();
+  const consumer = clickQueueConsumer({
+    redis: client.redis,
+    links: postgresLinks,
+    logger: options.logger ?? silent,
+    stream,
+    group,
+    consumerName: `test-${randomUUID()}`,
+    retryDelayMs: 50,
+  });
+  cleanups.push(async () => {
+    await consumer.stop();
+    client.close();
+  });
+  return { consumer, client };
+}
+
+/** Procesa lotes sin esperar hasta que no queda nada: «vaciar la cola», sin `sleep`. */
+async function drain(consumer: ClickQueueConsumer): Promise<void> {
+  while ((await consumer.processBatch()) > 0);
+}
+
+async function counter(code: ShortCode): Promise<number | undefined> {
+  return (await postgresLinks.findByCode(code))?.clicks;
+}
+
+async function rows(code: ShortCode) {
+  return db.select().from(clicks).where(eq(clicks.linkCode, code));
+}
+
+async function rowCount(code: ShortCode): Promise<number | undefined> {
+  const [result] = await db.select({ total: count() }).from(clicks).where(eq(clicks.linkCode, code));
+  return result?.total;
+}
+
+/** Espera breve a algo que llega por la red sin que el test pueda esperarlo directamente. */
+async function waitUntil(condition: () => Promise<boolean>, what: string): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await condition()) return;
+    await sleep(20);
+  }
+  throw new Error(`${what}: no llegó a tiempo`);
+}
+
+describe('cola de clics', () => {
+  it('la redirección responde 302 y el clic no está en Postgres hasta vaciar la cola', async () => {
+    const code = await insertLink('encola');
+    const visitedAt = new Date('2026-12-06T18:30:00.000Z');
+    const app = buildTestApp({ links: queued(), now: () => visitedAt });
+    const { consumer } = await newConsumer();
+
+    const res = await app.request('/encola', { headers: { 'User-Agent': IPHONE } });
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await counter(code)).toBe(0);
+    expect(await rowCount(code)).toBe(0);
+
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(1);
+    const [row] = await rows(code);
+    expect(row?.clickedAt).toEqual(visitedAt);
+    expect(row?.device).toBe('mobile');
+    expect(row?.country).toBeNull();
+    expect(await redis.xLen(stream)).toBe(0);
+  });
+
+  it('el país viaja por la cola y llega a la fila', async () => {
+    const code = await insertLink('conpais');
+    const { consumer } = await newConsumer();
+
+    await queued().recordClicks([aClick(code, { country: 'ES', device: 'tablet' })]);
+    await drain(consumer);
+
+    const [row] = await rows(code);
+    expect(row?.country).toBe('ES');
+    expect(row?.device).toBe('tablet');
+  });
+
+  it('la entrada del stream tiene exactamente los cinco campos acordados, sin IP ni User-Agent', async () => {
+    const code = await insertLink('campos');
+    const visitedAt = new Date('2026-12-06T18:30:00.000Z');
+    const app = buildTestApp({ links: queued(), now: () => visitedAt });
+
+    await app.request('/campos', { headers: { 'User-Agent': IPHONE, 'X-Forwarded-For': '203.0.113.7' } });
+
+    const entries = await redis.xRange(stream, '-', '+');
+    expect(entries).toHaveLength(1);
+    const message = { ...entries[0]?.message };
+    expect(Object.keys(message).toSorted()).toEqual(['clickedAt', 'code', 'country', 'device', 'eventId']);
+    expect(message).toMatchObject({
+      code,
+      clickedAt: '2026-12-06T18:30:00.000Z',
+      device: 'mobile',
+      country: '',
+    });
+    expect(message['eventId']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('100 redirecciones simultáneas: tras vaciar la cola, contador 100, 100 filas y el stream vacío', async () => {
+    const code = await insertLink('popular');
+    const app = buildTestApp({ links: queued() });
+    const { consumer } = await newConsumer();
+
+    const responses = await Promise.all(Array.from({ length: 100 }, async () => app.request('/popular')));
+    expect(responses.every((res) => res.status === 302)).toBe(true);
+
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(100);
+    expect(await rowCount(code)).toBe(100);
+    expect(await redis.xLen(stream)).toBe(0);
+  });
+
+  it('un evento publicado y escrito también directo (timeout ambiguo) cuenta 1 tras vaciar la cola', async () => {
+    const code = await insertLink('ambiguo');
+    const click = aClick(code);
+    const { consumer } = await newConsumer();
+
+    await redis.xAdd(stream, '*', toClickEventFields(click));
+    await postgresLinks.recordClicks([click]);
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(1);
+    expect(await rowCount(code)).toBe(1);
+  });
+
+  it('los eventos publicados antes de crear el grupo se procesan', async () => {
+    const code = await insertLink('temprano');
+    await queued().recordClicks([aClick(code), aClick(code)]);
+    expect(await redis.xLen(stream)).toBe(2);
+
+    const { consumer } = await newConsumer();
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(2);
+    expect(await redis.xLen(stream)).toBe(0);
+  });
+
+  it('una entrada que no valida se confirma y se avisa; las demás del lote se escriben', async () => {
+    const code = await insertLink('mezcla');
+    const warnings: string[] = [];
+    const { consumer } = await newConsumer({ logger: warningsLogger(warnings) });
+    const badId = await redis.xAdd(stream, '*', { ...toClickEventFields(aClick(code)), device: 'nevera' });
+    await queued().recordClicks([aClick(code)]);
+
+    expect(await consumer.processBatch()).toBe(2);
+
+    expect(await counter(code)).toBe(1);
+    expect(await redis.xLen(stream)).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(badId);
+  });
+
+  it('el bucle del consumidor escribe lo publicado sin que nadie vacíe la cola', async () => {
+    const code = await insertLink('bucle');
+    const { consumer } = await newConsumer();
+    consumer.start();
+
+    await queued().recordClicks([aClick(code)]);
+
+    await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
+    expect(await rowCount(code)).toBe(1);
+  });
+
+  it('si Redis no está al arrancar, el bucle reintenta crear el grupo y procesa al conectar', async () => {
+    const code = await insertLink('reintento');
+    const warnings: string[] = [];
+    const { consumer, client } = await newConsumer({ logger: warningsLogger(warnings), connected: false });
+
+    consumer.start();
+    await sleep(150);
+    await client.connect();
+    await queued().recordClicks([aClick(code)]);
+
+    await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
+    // Varios intentos fallidos, un solo aviso por racha.
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('detener el consumidor cierra su conexión', async () => {
+    const { consumer, client } = await newConsumer();
+    consumer.start();
+
+    await consumer.stop();
+
+    expect(client.redis.isOpen).toBe(false);
+  });
+});
+
+describe('cola de clics con Redis caído o colgado', () => {
+  it('con Redis caído la redirección responde 302 al momento y el clic está en Postgres', async () => {
+    // Puerto 1: nadie escucha ahí, así que la conexión falla de verdad.
+    const dead = connectTestRedis('redis://localhost:1');
+    dead.connect().catch(() => undefined);
+    cleanups.push(dead.close);
+    const code = await insertLink('sinredis');
+    const app = buildTestApp({ links: queued(dead.redis) });
+
+    const startedAt = performance.now();
+    const res = await app.request('/sinredis');
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(res.status).toBe(302);
+    expect(elapsedMs).toBeLessThan(200);
+    expect(await counter(code)).toBe(1);
+    expect(await rowCount(code)).toBe(1);
+  });
+
+  it('con Redis caído avisa una vez por racha de fallos, no en cada visita', async () => {
+    const dead = connectTestRedis('redis://localhost:1');
+    dead.connect().catch(() => undefined);
+    cleanups.push(dead.close);
+    const code = await insertLink('avisos');
+    const warnings: string[] = [];
+    const links = queued(dead.redis, warningsLogger(warnings));
+
+    for (let i = 0; i < 3; i++) await links.recordClicks([aClick(code)]);
+
+    expect(await counter(code)).toBe(3);
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('con Redis colgado vence a los 200 ms y escribe directo; al descongelar, el evento llega y cuenta una vez', async () => {
+    const target = new URL(testRedisUrl);
+    const proxy = await startFreezableProxy({ host: target.hostname, port: Number(target.port) });
+    cleanups.push(proxy.close);
+    const hung = connectTestRedis(proxy.url);
+    cleanups.push(hung.close);
+    await hung.connect();
+    const code = await insertLink('colgado');
+    const app = buildTestApp({ links: queued(hung.redis) });
+    const { consumer } = await newConsumer();
+    proxy.freeze();
+    // Si esto fallara, el test no probaría el caso «colgado» sino el atajo de desconectado.
+    expect(hung.redis.isReady).toBe(true);
+
+    const startedAt = performance.now();
+    const res = await app.request('/colgado');
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(res.status).toBe(302);
+    expect(elapsedMs).toBeGreaterThanOrEqual(190);
+    expect(elapsedMs).toBeLessThan(400);
+    expect(await counter(code)).toBe(1);
+
+    proxy.thaw();
+    await waitUntil(async () => (await redis.xLen(stream)) === 1, 'el XADD retenido');
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(1);
+    expect(await rowCount(code)).toBe(1);
+    expect(await redis.xLen(stream)).toBe(0);
+  });
+});
