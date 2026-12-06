@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ function appServing(webDistDir: string) {
   return createApp({
     isDatabaseReachable: () => Promise.resolve(true),
     createLink: createLinkUseCase({ links, clock, generateCode: () => 'abc1234' as ShortCode, ownHost: 'x' }),
-    resolveLink: resolveLinkUseCase({ links, clock }),
+    resolveLink: resolveLinkUseCase({ links, clock, generateEventId: randomUUID }),
     listLinks: listLinksUseCase({ links }),
     getLinkStats: getLinkStatsUseCase({ links }),
     publicBaseUrl: new URL('http://localhost'),

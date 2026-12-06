@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { count, eq, lt, max, min } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createLinkUseCase } from '../application/create-link.ts';
@@ -38,7 +39,7 @@ function launchBot(botConfig: BotConfig) {
         },
         ownHost: TEST_BASE_URL.host,
       }),
-      resolveLink: resolveLinkUseCase({ links: repository, clock: clock.now }),
+      resolveLink: resolveLinkUseCase({ links: repository, clock: clock.now, generateEventId: randomUUID }),
       clock,
       today,
     },

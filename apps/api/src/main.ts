@@ -1,5 +1,5 @@
 // Composition root: el único sitio donde se crean y se conectan las dependencias.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { serve } from '@hono/node-server';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -54,7 +54,7 @@ const app = createApp({
     generateCode: () => generateShortCode((size) => randomBytes(size)),
     ownHost: config.publicBaseUrl.host,
   }),
-  resolveLink: resolveLinkUseCase({ links, clock }),
+  resolveLink: resolveLinkUseCase({ links, clock, generateEventId: randomUUID }),
   listLinks: listLinksUseCase({ links }),
   getLinkStats: getLinkStatsUseCase({ links }),
   publicBaseUrl: config.publicBaseUrl,

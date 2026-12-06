@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { bigint, char, check, index, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  char,
+  check,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 import { DEVICE_TYPES } from '../../domain/click.ts';
 
 export const links = pgTable(
@@ -28,10 +39,15 @@ export const clicks = pgTable(
     device: text('device', { enum: DEVICE_TYPES }).notNull(),
     // ISO 3166-1 alfa-2; null si no se conoce.
     country: char('country', { length: 2 }),
+    // v4: id del evento que nace con la visita. Nulo en las filas anteriores, que no lo tienen.
+    eventId: uuid('event_id'),
   },
   (table) => [
     // Las estadísticas filtran siempre por enlace: el índice empieza por el código.
     index('clicks_link_code_idx').on(table.linkCode),
+    // Hace idempotente el registro (ON CONFLICT): un evento entregado dos veces deja una fila.
+    // Postgres admite varios nulos en un índice único, así que las filas antiguas caben.
+    uniqueIndex('clicks_event_id_idx').on(table.eventId),
     // `text` + CHECK en vez de pgEnum: añadir un valor es cambiar la restricción, no un ALTER TYPE.
     check(
       'clicks_device_check',

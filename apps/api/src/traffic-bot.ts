@@ -1,5 +1,6 @@
 // Segunda composition root (como main.ts): conecta los casos de uso reales con Postgres y un reloj
 // simulado, lanza el bot de tráfico e imprime el resumen. Punto de entrada de `pnpm bot`.
+import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createLinkUseCase } from './application/create-link.ts';
 import { resolveLinkUseCase } from './application/resolve-link.ts';
@@ -36,7 +37,7 @@ try {
         },
         ownHost: config.publicBaseUrl.host,
       }),
-      resolveLink: resolveLinkUseCase({ links, clock: clock.now }),
+      resolveLink: resolveLinkUseCase({ links, clock: clock.now, generateEventId: randomUUID }),
       clock,
       today,
     },

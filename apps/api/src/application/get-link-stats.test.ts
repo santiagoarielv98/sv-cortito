@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { DeviceType } from '../domain/click.ts';
 import type { Link } from '../domain/link.ts';
@@ -19,7 +20,7 @@ const zeroHours = Array.from({ length: 24 }, (_, hour) => ({ hour, clicks: 0 }))
 function setup(initial: Link[] = [link]) {
   const links = inMemoryLinkRepository(initial);
   const click = (clickedAt: string, device: DeviceType, country: string | null) =>
-    links.recordClick({ code, clickedAt: new Date(clickedAt), device, country });
+    links.recordClicks([{ eventId: randomUUID(), code, clickedAt: new Date(clickedAt), device, country }]);
   return { click, getLinkStats: getLinkStatsUseCase({ links }) };
 }
 

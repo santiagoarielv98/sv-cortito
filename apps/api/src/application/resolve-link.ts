@@ -2,7 +2,7 @@ import { classifyDevice } from '../domain/click.ts';
 import { isExpired } from '../domain/link.ts';
 import { err, ok, type Result } from '../domain/result.ts';
 import type { ShortCode } from '../domain/short-code.ts';
-import type { Clock, LinkRepository } from './ports.ts';
+import type { Clock, EventIdGenerator, LinkRepository } from './ports.ts';
 
 export type ResolveLinkError = 'not-found' | 'expired';
 
@@ -15,21 +15,25 @@ export type Visit = {
 type Dependencies = {
   links: LinkRepository;
   clock: Clock;
+  generateEventId: EventIdGenerator;
 };
 
 /** Devuelve la URL de destino y registra el clic. */
-export function resolveLinkUseCase({ links, clock }: Dependencies) {
+export function resolveLinkUseCase({ links, clock, generateEventId }: Dependencies) {
   return async (code: ShortCode, visit: Visit): Promise<Result<string, ResolveLinkError>> => {
     const now = clock();
     const link = await links.findByCode(code);
     if (link === null) return err('not-found');
     if (isExpired(link, now)) return err('expired');
-    await links.recordClick({
-      code,
-      clickedAt: now,
-      device: classifyDevice(visit.userAgent),
-      country: visit.country,
-    });
+    await links.recordClicks([
+      {
+        eventId: generateEventId(),
+        code,
+        clickedAt: now,
+        device: classifyDevice(visit.userAgent),
+        country: visit.country,
+      },
+    ]);
     return ok(link.targetUrl);
   };
 }
