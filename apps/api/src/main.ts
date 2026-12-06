@@ -72,7 +72,8 @@ const consumer =
         logger,
         consumerName: `${hostname()}-${randomUUID()}`,
       });
-// Sin await, como el cliente principal: si Redis no está, el bucle reintenta hasta que conecte.
+// Sin await, como el cliente principal: si Redis no está, el bucle reintenta hasta que conecte. Al
+// arrancar reclama los pendientes de un arranque anterior (otro nombre de consumidor) con XAUTOCLAIM.
 consumerRedis?.connect().catch((error: unknown) => {
   logger.warn({ err: error }, 'click queue consumer connection abandoned, the consumer keeps retrying');
 });
@@ -104,9 +105,11 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 // Docker manda SIGTERM al parar: cerrar conexiones antes de salir evita peticiones cortadas.
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'shutting down');
+  // Primero el servidor HTTP: sin visitas nuevas, no llegan clics nuevos a la cola.
   server.close(() => {
-    // El consumidor primero: detiene su bucle y cierra su conexión. Lo leído y no confirmado sigue
-    // pendiente en Redis, y el event_id evita contarlo dos veces si ya se escribió.
+    // Después el consumidor: termina el lote en curso (escrito y confirmado) como mucho en 5 s y
+    // cierra su conexión. Lo que quede sin confirmar lo reclama el siguiente arranque con XAUTOCLAIM,
+    // y el event_id evita contarlo dos veces si ya se escribió.
     void (consumer?.stop() ?? Promise.resolve()).then(async () => {
       // destroy() y no close(): close() espera a que se vacíe la cola de comandos y con Redis colgado
       // no acabaría. Lo que quede pendiente es caché, recuento del límite o un XADD cuyo clic ya se
