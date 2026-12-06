@@ -112,15 +112,22 @@ el `UPDATE` del contador, que se mantiene.**
 - **Sin perder la garantía**: en las 20 ejecuciones de carga (4 692 601 clics) y en el bot HTTP con
   Redis parado a mitad (100 000 visitas, 6 308 escritas directo y el resto por la cola), las filas de
   `clicks` y el contador cuadraron exactamente con las visitas. Ningún evento repetido sumó dos veces.
-- **El lote quita la contención del enlace caliente**: con la cola, el consumidor vacía ~8 800–9 100
-  eventos por segundo de un solo enlace (un `INSERT` y un `UPDATE` por lote de 100).
+- **Es coherente con que el lote quite la contención del enlace caliente**: con la cola, el consumidor
+  vacía ~8 800–9 100 eventos por segundo de un solo enlace (un `INSERT` y un `UPDATE` por lote de 100).
+  No se midió aparte qué parte se debe al lote y qué parte a que solo escribe una conexión.
 - **Pero con muchos enlaces distintos el lote rinde tres veces menos**: ~2 800–2 900 eventos por segundo
   con 1 000 enlaces. Explicación probable, no medida: un lote de 100 eventos de enlaces distintos hace
   hasta 100 `UPDATE`, uno por enlace y en serie dentro de la transacción. Durante la carga, además, el
   consumidor comparte proceso con la redirección y escribe mucho menos (~650 eventos por segundo en
   `reparto`), así que el stream acumula atraso: ~2,5 minutos tras 40 s de carga máxima.
-- **Propuesta, sin decidir**: sumar todos los enlaces del lote con un solo `UPDATE links … FROM (VALUES
-…)` en orden de código (mantiene la atomicidad y el orden fijo contra interbloqueos) y medir el vaciado
-  de `reparto`. Es la alternativa «una sentencia» que este ADR ya dejaba abierta «si la v3 mide que esos
-  viajes importan».
+- **Propuesta, sin decidir ni implementar**: sumar todos los enlaces del lote con un solo
+  `UPDATE links … FROM (VALUES …)` y medir el vaciado de `reparto`. Es la alternativa «una sentencia»
+  que este ADR ya dejaba abierta «si la v3 mide que esos viajes importan». Mantiene la atomicidad, pero
+  **no garantiza por sí sola el orden de los bloqueos**: el orden en que el `UPDATE` bloquea las filas
+  depende del plan, no del orden de `VALUES`. Para conservar la protección contra interbloqueos habría
+  que bloquear antes, en la misma transacción, con
+  `SELECT code FROM links WHERE code = ANY($1) ORDER BY code FOR NO KEY UPDATE`, o aceptar que el
+  orden solo está garantizado con un único consumidor (la escritura directa del fallo abierto y la
+  redirección sin cola también escriben). Si se implementa, el test de integración del lote en un
+  sentido y en el contrario (`postgres-link-repository.integration.test.ts`) tiene que seguir en verde.
 - **El índice cubriente** sigue sin medirse con carga: esta tanda no lo comparó.
