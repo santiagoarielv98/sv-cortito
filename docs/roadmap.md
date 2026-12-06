@@ -148,4 +148,6 @@ atraso con tráfico abierto.
 - ¿El consumidor de la cola aguanta una carga realista? Con 50 usuarios sin pausa se quedó atrás;
   falta una prueba con tráfico abierto (`constant-arrival-rate`) que diga si `XLEN` vuelve a ~0
   durante la prueba (revisión v4 del ADR 0012).
-- Siguiente versión: el roadmap no tiene una v5 definida.
+- Siguiente versión: el roadmap no tiene una v5 definida. Idea para después: rehacer la app en
+  otras arquitecturas (Amplify primero), una rama `arq/…` por rediseño que nunca se fusiona con
+  `main` ([idea](ideas/arquitecturas-en-ramas.md)).
