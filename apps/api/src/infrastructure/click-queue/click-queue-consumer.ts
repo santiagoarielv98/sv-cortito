@@ -51,15 +51,27 @@ export type ClickQueueConsumer = {
   stop(): Promise<void>;
 };
 
-// Respuesta de XREADGROUP (RESP2): un elemento por stream, o null si no había nada.
-const streamEntrySchema = z.object({ id: z.string(), message: z.record(z.string(), z.string()) });
+// Respuesta en crudo de XREADGROUP (RESP2): `[stream, [[id, [campo, valor, …]], …]]` por stream, o
+// null si no había nada. Una entrada pendiente que se borró del stream llega con los campos a null:
+// en crudo porque la transformación de node-redis no lo admite y lanza un TypeError.
+const readReplySchema = z
+  .array(z.tuple([z.string(), z.array(z.tuple([z.string(), z.array(z.string()).nullable()]))]))
+  .nullable();
 
-const readReplySchema = z.array(z.object({ messages: z.array(streamEntrySchema) })).nullable();
+const streamEntrySchema = z.object({ id: z.string(), message: z.record(z.string(), z.string()) });
 
 // Respuesta de XAUTOCLAIM: el cursor para seguir (`0-0`: se acabó la lista) y las entradas reclamadas.
 const claimReplySchema = z.object({ nextId: z.string(), messages: z.array(streamEntrySchema.nullable()) });
 
+/** `message` null: la entrada seguía pendiente pero ya no está en el stream. */
 type StreamEntry = { id: string; message: unknown };
+
+function toMessage(fields: string[] | null): Record<string, string> | null {
+  if (fields === null) return null;
+  const message: Record<string, string> = {};
+  for (let i = 0; i + 1 < fields.length; i += 2) message[fields[i] as string] = fields[i + 1] as string;
+  return message;
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -108,16 +120,29 @@ export function clickQueueConsumer({
   async function read(id: '0' | '>', block: number | undefined): Promise<StreamEntry[]> {
     // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre. Con BLOCK, el timeout deja
     // margen sobre la espera normal de Redis.
+    const blockArgs = block === undefined ? [] : ['BLOCK', String(block)];
     const reply = await withTimeout(
-      redis.xReadGroup(
+      redis.sendCommand([
+        'XREADGROUP',
+        'GROUP',
         group,
         consumerName,
-        { key: stream, id },
-        block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
-      ),
+        'COUNT',
+        String(batchSize),
+        ...blockArgs,
+        'STREAMS',
+        stream,
+        id,
+      ]),
       block === undefined ? commandTimeoutMs : block + readTimeoutMarginMs,
     );
-    return readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
+    return (
+      readReplySchema
+        .parse(reply)
+        ?.flatMap(([, entries]) =>
+          entries.map(([entryId, fields]) => ({ id: entryId, message: toMessage(fields) })),
+        ) ?? []
+    );
   }
 
   /**
@@ -173,6 +198,12 @@ export function clickQueueConsumer({
   async function record(entries: StreamEntry[]): Promise<void> {
     const batch: { entryId: string; click: Click }[] = [];
     for (const { id, message } of entries) {
+      // Pendiente pero borrada del stream (un XDEL a mano): no hay nada que escribir y, sin XACK,
+      // `XREADGROUP … 0` la devolvería en cada vuelta. Se confirma con las demás y se avisa con su id.
+      if (message === null) {
+        logger.warn({ stream, entryId: id }, 'pending click event without data acknowledged');
+        continue;
+      }
       const click = parseClickEvent(message);
       // Una entrada mal formada es un fallo del programa: reintentarla bloquearía la cola para
       // siempre. Se confirma con las demás y se avisa con su id, sin su contenido.

@@ -97,6 +97,11 @@ sequenceDiagram
   vuelve a fallar se confirma y se descarta con un `warn` que lleva su id y su SQLSTATE, **sin**
   `err`: el mensaje de Drizzle repite los parámetros de la consulta y el `detail` de Postgres, el
   valor de la fila.
+- **Pendiente sin datos**: si alguien borra a mano (`XDEL`) una entrada que seguía pendiente,
+  `XREADGROUP … 0` la devuelve con los campos a `null` en cada vuelta. Se confirma con `XACK` y se
+  avisa con su id; sin eso atascaría los pendientes de ese consumidor. La lectura va en crudo
+  (`sendCommand`) porque la transformación de node-redis 5 lanza un `TypeError` con esos `null`.
+  `XAUTOCLAIM`, en cambio, ya las quita de la lista él solo.
 - **Reintentos**: cualquier otro error (conexión, timeout) no confirma. Pausa de 1 s que se dobla
   hasta 30 s, y un solo `warn` por racha, que acaba con la primera vuelta que funciona. Cada pausa
   deja una línea en `debug` (no sale con el nivel por defecto); los tests la esperan en vez de

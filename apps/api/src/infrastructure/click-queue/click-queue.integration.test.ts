@@ -99,6 +99,8 @@ async function newConsumer(
     /** Los tiempos de producción en vez de los cortos de los tests. */
     productionTimings?: boolean;
     stopTimeoutMs?: number;
+    /** Alto para que XAUTOCLAIM no se adelante a releer los pendientes propios. */
+    claimIdleMs?: number;
   } = {},
 ): Promise<{ consumer: ClickQueueConsumer; client: ReturnType<typeof connectTestRedis> }> {
   const client = connectTestRedis(options.redisUrl);
@@ -120,7 +122,7 @@ async function newConsumer(
     stream,
     group,
     consumerName: `test-${randomUUID()}`,
-    claimIdleMs: 100,
+    claimIdleMs: options.claimIdleMs ?? 100,
     claimIntervalMs: 50,
     ...timings,
   });
@@ -489,6 +491,32 @@ describe('consumidor con Postgres caído', () => {
       'la segunda racha de fallos',
     );
     expect(warnings).toHaveLength(2);
+  });
+
+  it('una entrada pendiente borrada a mano con XDEL se confirma y se avisa con su id; no atasca la cola', async () => {
+    const code = await insertLink('borrada');
+    const warnings: string[] = [];
+    const postgres = flakyPostgres();
+    const { consumer } = await newConsumer({
+      links: postgres.links,
+      logger: warningsLogger(warnings),
+      claimIdleMs: 60_000,
+    });
+    const deletedId = await redis.xAdd(stream, '*', toClickEventFields(aClick(code)));
+    await queued().recordClicks([aClick(code)]);
+    await expect(consumer.processBatch()).rejects.toThrow(/Failed query/);
+    // Leída y sin confirmar: sigue en la lista de pendientes aunque ya no esté en el stream.
+    await redis.xDel(stream, deletedId);
+    expect(await pendingCount()).toBe(2);
+    postgres.recover();
+
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(1);
+    expect(await pendingCount()).toBe(0);
+    expect(await redis.xLen(stream)).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain(deletedId);
   });
 
   it('si la API se reinicia con Postgres caído, el nuevo arranque (otro nombre) reclama los pendientes y cuenta una vez', async () => {
