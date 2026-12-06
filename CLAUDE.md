@@ -11,8 +11,7 @@ apps/api/src/
   domain/          ShortCode, Link, Result: puro, sin dependencias
   application/     casos de uso (createLink, resolveLink, listLinks) y puertos
   infrastructure/  http (Hono + OpenAPI, sirve la web) · database (Drizzle, migraciones)
-                   cache · rate-limit (Redis opcional, ADR 0010 y 0011)
-                   · cache (Redis opcional: decorador cache-aside del repositorio, ADR 0010)
+                   cache (decorador cache-aside, ADR 0010) · rate-limit (ADR 0011): Redis opcional
   test-support/    repositorio en memoria, app de pruebas, setup de integración, Redis de pruebas
   main.ts          composition root · migrate.ts: aplica migraciones
 apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
