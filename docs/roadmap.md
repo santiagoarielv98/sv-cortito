@@ -1,6 +1,6 @@
 # Roadmap · sv-cortito
 
-> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 · v4 · 2026-12-06 (pendiente de merge).
+> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 · v4 · 2026-12-06.
 > Acortador de enlaces
 > con analíticas. Lo que lo hace serio: medir, optimizar y demostrarlo con números.
 
@@ -99,7 +99,7 @@ no).
 
 ## v4: estado
 
-Completada en la rama `v4`, **pendiente de merge** (PR #27). Spec en [`specs/v4.md`](specs/v4.md)
+Completada y mergeada en `main` (PR #27). Spec en [`specs/v4.md`](specs/v4.md)
 y resumen para revisarla en [`versiones/v4.md`](versiones/v4.md). Tickets #28–#33 cerrados; gate
 completo en verde el 2026-12-06 (197 unitarios, 65 de integración, 12 e2e).
 

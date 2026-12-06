@@ -4,7 +4,7 @@ Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas 
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 > Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
-> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). En `main`: **v2**, bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md)), y **v3**, prueba de carga con k6, caché opcional en Redis y límite de visitas ([resumen](docs/versiones/v3.md)). **v4 terminada en la rama `v4`, pendiente de merge**: clics por eventos con una cola opcional en Redis Streams ([resumen](docs/versiones/v4.md), [roadmap](docs/roadmap.md)).
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). En `main`: **v2**, bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md)), **v3**, prueba de carga con k6, caché opcional en Redis y límite de visitas ([resumen](docs/versiones/v3.md)), y **v4**, clics por eventos con una cola opcional en Redis Streams ([resumen](docs/versiones/v4.md), [roadmap](docs/roadmap.md)).
 
 ## Qué hace
 
