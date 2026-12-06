@@ -153,7 +153,8 @@ Opcional con `CLICK_QUEUE_ENABLED`.** Concepto completo, con diagrama de secuenc
     activa y espera a que lleguen los clics sondeando la API de estadísticas.
 - Negativas / lo que aceptamos:
   - **Consistencia eventual**: el contador del listado y las estadísticas van por detrás de las
-    visitas lo que tarde el consumidor (en reposo, menos de un segundo). La web no cambia.
+    visitas lo que tarde el consumidor (en reposo, menos de un segundo; tras 40 s de carga máxima
+    con modelo cerrado, ~2,5 minutos, revisión v4 abajo). La web no cambia.
   - **Límite de AOF `everysec`** (decisión 7).
   - **La cola de comandos de node-redis crece con Redis colgado**, como en la caché (ADR 0010):
     `withTimeout` abandona la espera, pero el comando sigue en la cola del cliente hasta que Redis
@@ -171,6 +172,33 @@ Opcional con `CLICK_QUEUE_ENABLED`.** Concepto completo, con diagrama de secuenc
     `NOGROUP` y lo vuelve a crear. No pierde clics de los tests (usan sus propios streams), pero sí
     los pendientes de la propia API en ese momento.
 - Cuándo revisarla: con el informe de carga de #33 (si la cola no baja la latencia o el atraso con
-  carga es grande), si se añade un Redis alojado a la demo pública (necesita persistencia y
-  `noeviction`) o si algún día hay tráfico real (cola de mensajes fallidos, métricas de la cola,
-  limpieza de consumidores).
+  carga es grande; revisada abajo), si se añade un Redis alojado a la demo pública (necesita
+  persistencia y `noeviction`) o si algún día hay tráfico real (cola de mensajes fallidos, métricas
+  de la cola, limpieza de consumidores).
+
+## Revisión v4 (#33)
+
+**La decisión se mantiene.** El
+[informe de carga](../aprendizajes/prueba-de-carga-cola-de-clics.md) cumple las dos condiciones de
+revisión que fijaba #33:
+
+- **La cola baja la latencia de la redirección** según la regla fijada antes de medir, en los dos
+  patrones (p95 de 40,57 a 5,88 ms con 1 000 enlaces y de 117,87 a 6,99 ms con uno; rangos sin
+  solapar). Ningún clic perdido ni duplicado en 4,7 millones de clics ni en el bot con Redis parado.
+- **Pero el atraso con carga es grande**: con 50 VU sin pausa (modelo cerrado), al acabar k6 quedaban
+  en el stream más eventos que peticiones medidas en `reparto`, y el consumidor tardó ~2,5 minutos en
+  vaciarlo. Durante ese tiempo el contador del panel va por detrás.
+
+**Decisión: se acepta el atraso y se documenta**, sin cambiar la web ni el consumidor. Por qué: solo se
+vio en una prueba de estrés con modelo cerrado, que con la cola dispara las visitas a ~7 veces la
+capacidad sin cola (~20 veces con un solo enlace), y la demo de Render no tiene cola. El atraso queda
+en las consecuencias negativas de arriba (consistencia eventual) con la cifra medida.
+
+- Descartado: **un aviso en el panel** («los contadores pueden ir por detrás»). Para que diga algo
+  cierto haría falta un endpoint de métricas de la cola (`XLEN`, pendientes), fuera del alcance de la
+  v4; un texto fijo sería ruido permanente para un caso que en reposo no se nota.
+- No implementado: escribir el lote con un solo `UPDATE`, que podría acelerar el vaciado con muchos
+  enlaces. Es una propuesta en la revisión v4 del ADR 0008, con su problema de orden de bloqueos.
+
+**Nueva condición de revisión**: una prueba con tráfico abierto (`constant-arrival-rate`) que muestre
+que `XLEN` no vuelve a ~0 durante la prueba, o activar la cola en un despliegue con usuarios.
