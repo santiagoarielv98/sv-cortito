@@ -135,6 +135,16 @@ escritos en Postgres. Sin persistencia, un reinicio del contenedor se llevaría 
 `appendfsync always` (un `fsync` por evento) lo cerraría a costa de la latencia que la cola quiere
 bajar. Es un límite aceptado y documentado, no un fallo.
 
+## Limitación conocida: los consumidores viejos se quedan en el grupo
+
+Cada arranque de la API se apunta al grupo con un nombre nuevo (`<host>-<uuid>`), y Redis no borra
+un consumidor por dejar de usarlo: tras muchos reinicios o despliegues, `XINFO CONSUMERS
+click-events click-recorder` lista uno por cada arranque. No pierde eventos (sus pendientes los
+reclama `XAUTOCLAIM`), pero la lista crece y ocupa algo de memoria en Redis. La alternativa futura:
+que el consumidor, al reclamar, borre con `XGROUP DELCONSUMER` los que no tienen pendientes y llevan
+inactivos mucho más que `claimIdleMs`. Solo los que no tienen pendientes: `DELCONSUMER` descarta los
+pendientes del consumidor borrado y nadie podría reclamarlos.
+
 ## Trade-offs (cuándo NO)
 
 - **Cuando el dato tiene que verse al instante.** Con la cola, el contador va por detrás. Para un
