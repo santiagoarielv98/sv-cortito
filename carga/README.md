@@ -149,8 +149,17 @@ Qué hace:
   cuadran o pasan 60 s, registra las comprobaciones (etiquetadas `fase:teardown`) e imprime cuánto
   tardó en cuadrar: `Clics cuadrados en … ms (n consulta(s))`. Con la escritura síncrona debe
   cuadrar en la primera consulta; con la cola, lo que tarde el consumidor.
+- Cuando cuadran, repite la consulta 5 s después y las comprobaciones usan esa segunda foto: con la
+  cola, un clic contado de más puede llegar después de cuadrar, y así también hace fallar la
+  ejecución. Si la segunda consulta ya no cuadra, lo dice: `…, pero 5 s después ya NO: …`.
 
-Con la app levantada con el límite de visitas a 0 (son 10 000 visitas desde una IP):
+Con la app levantada con el límite de visitas a 0 (son 10 000 visitas desde una IP). El fichero de
+configuración elige el modo de escritura de los clics:
+
+| Modo                   | Fichero         | Qué fija                                                                                   |
+| ---------------------- | --------------- | ------------------------------------------------------------------------------------------ |
+| Síncrono (sin cola)    | `con-cache.env` | Caché a 300 s, límite a 0 y `CLICK_QUEUE_ENABLED=false` explícito: la redirección escribe. |
+| Con la cola de eventos | Lo crea #31     | La misma configuración con la cola activa.                                                 |
 
 ```
 docker compose --env-file carga/con-cache.env up --build --detach --wait
@@ -178,13 +187,15 @@ esperada a cada enlace sin enviarla. La ejecución espera los 60 s, falla las 30
 
 ### Ejecuciones
 
-| Fichero                            | Fecha      | Commit    | Escritura | Resultado                                                                                                                                               |
-| ---------------------------------- | ---------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resultados/clics-sincrono-1.json` | 2026-12-06 | `0675a03` | Síncrona  | Código 0, todos los umbrales cumplidos. 10 000 × 302, 10 301/10 301 comprobaciones. Cuadró en 115 ms, a la primera consulta. 10 000 contados de 10 000. |
+| Fichero                            | Fecha      | Commit                               | Escritura | Resultado                                                                                                                                                           |
+| ---------------------------------- | ---------- | ------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resultados/clics-sincrono-1.json` | 2026-12-06 | `0675a03` (app; script en `fc602a9`) | Síncrona  | Código 0, todos los umbrales cumplidos. 10 000 × 302, 10 301/10 301 comprobaciones. `Clics cuadrados en 115 ms (1 consulta(s)): 10000 contados de 10000 esperados.` |
 
 Entorno: Docker Desktop en Windows 11, `con-cache.env` (caché a 300 s, límite a 0), sin cola (aún
 no existe). Filas al empezar: 100 enlaces y 10 000 clics; al acabar, 200 y 20 000 (+100 y +10 000,
-lo enviado). Las visitas tardaron 6,7 s (unas 1 450 por segundo).
+lo enviado). Ritmo: `iterations.rate` del JSON, 1 447,6 iteraciones por segundo (k6 lo calcula
+sobre toda la prueba, no solo sobre el tramo de las visitas). Esta ejecución es anterior
+a la consulta de confirmación de 5 s.
 
 Comprobación del `teardown()` (sin JSON guardado), el mismo día y con el mismo commit: con
 `-e ESPERADAS_DE_MAS=1` (10 000 visitas) y con `-e VISITAS=1000 -e ESPERADAS_DE_MAS=1`, las dos

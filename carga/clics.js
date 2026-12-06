@@ -10,7 +10,9 @@
 //   resultado esperado de cada enlace se calcula sin compartir contadores entre VU.
 // - No se sigue la redirección (`redirects: 0`) y se exige `302` en todas.
 // - `teardown()` consulta las estadísticas de cada enlace hasta que cuadran o pasan 60 s y registra
-//   comprobaciones etiquetadas `fase:teardown`, que entran en el umbral de `checks`.
+//   comprobaciones etiquetadas `fase:teardown`, que entran en el umbral de `checks`. Si cuadran,
+//   repite la consulta 5 s después y las comprobaciones usan esa: un clic de más que llegue tarde
+//   (con la cola) también hace fallar la ejecución.
 // - `-e ESPERADAS_DE_MAS=n` suma n visitas esperadas a cada enlace sin enviarlas: sirve solo para
 //   comprobar que el `teardown()` hace fallar la ejecución. Ese resumen no es una medición.
 import { check, sleep } from 'k6';
@@ -23,6 +25,7 @@ const CREATE_BATCH_SIZE = 50;
 const STATS_BATCH_SIZE = 20;
 const MATCH_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_S = 1;
+const CONFIRM_DELAY_S = 5;
 const MAX_REPORTED_MISMATCHES = 5;
 
 // Copiados de `apps/api/src/bot/user-agents.ts` (los del bot en proceso): k6 no puede importar el
@@ -38,7 +41,7 @@ const SAMPLE_USER_AGENTS = {
 };
 const DEVICES = Object.keys(SAMPLE_USER_AGENTS);
 
-function positiveInteger(name, fallback) {
+function nonNegativeInteger(name, fallback) {
   const raw = __ENV[name];
   if (raw === undefined || raw === '') return fallback;
   const value = Number(raw);
@@ -48,9 +51,9 @@ function positiveInteger(name, fallback) {
   return value;
 }
 
-const visits = positiveInteger('VISITAS', 10_000);
-const vus = positiveInteger('VUS', 20);
-const extraExpected = positiveInteger('ESPERADAS_DE_MAS', 0);
+const visits = nonNegativeInteger('VISITAS', 10_000);
+const vus = nonNegativeInteger('VUS', 20);
+const extraExpected = nonNegativeInteger('ESPERADAS_DE_MAS', 0);
 if (visits === 0 || vus === 0) {
   throw new Error('VISITAS y VUS deben ser mayores que 0.');
 }
@@ -199,6 +202,16 @@ export function teardown({ codes }) {
   } while (!matches && Date.now() - startedAt < MATCH_TIMEOUT_MS);
   const elapsedMs = Date.now() - startedAt;
 
+  // Con la cola, un clic de más (un evento contado dos veces) puede llegar después de cuadrar: se
+  // repite la consulta pasados unos segundos y las comprobaciones usan esa última foto.
+  let confirmed = false;
+  if (matches) {
+    sleep(CONFIRM_DELAY_S);
+    stats = fetchStats(codes);
+    results = stats.map((stat, i) => compare(stat, expected[i]));
+    confirmed = results.every(({ total, rows, devices }) => total && rows && devices);
+  }
+
   const tags = { fase: 'teardown' };
   let reported = 0;
   results.forEach((result, i) => {
@@ -228,8 +241,10 @@ export function teardown({ codes }) {
 
   // eslint-disable-next-line no-console -- el tiempo hasta cuadrar es parte del resultado.
   console.log(
-    matches
-      ? `Clics cuadrados en ${String(elapsedMs)} ms (${String(attempts)} consulta(s)): ${String(countedSum)} contados de ${String(expectedSum)} esperados.`
-      : `Los clics NO cuadran tras ${String(elapsedMs)} ms (${String(attempts)} consultas): ${String(countedSum)} contados de ${String(expectedSum)} esperados.`,
+    !matches
+      ? `Los clics NO cuadran tras ${String(elapsedMs)} ms (${String(attempts)} consultas): ${String(countedSum)} contados de ${String(expectedSum)} esperados.`
+      : confirmed
+        ? `Clics cuadrados en ${String(elapsedMs)} ms (${String(attempts)} consulta(s)) y confirmados ${String(CONFIRM_DELAY_S)} s después: ${String(countedSum)} contados de ${String(expectedSum)} esperados.`
+        : `Los clics cuadraron en ${String(elapsedMs)} ms (${String(attempts)} consulta(s)), pero ${String(CONFIRM_DELAY_S)} s después ya NO: ${String(countedSum)} contados de ${String(expectedSum)} esperados.`,
   );
 }
