@@ -4,7 +4,8 @@
 > la spec ([`docs/specs/v3.md`](../specs/v3.md), «Protocolo de medición») · la caché medida es la
 > del [ADR 0010](../adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md), explicada en
 > [cache-aside con Redis](cache-aside-con-redis.md) · #25 añade la ejecución que provoca el 429
-> ([El límite de visitas](#el-límite-de-visitas-25))
+> ([El límite de visitas](#el-límite-de-visitas-25)) · la v4 compara sin cola y con cola de clics en
+> [su propio informe](prueba-de-carga-cola-de-clics.md)
 
 ## En pocas palabras
 

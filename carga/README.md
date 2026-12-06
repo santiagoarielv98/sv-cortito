@@ -43,7 +43,10 @@ válida. También activa la cola de clics (`CLICK_QUEUE_ENABLED=true`, ADR 0012)
 | `sin-cola.env`  | `300`                            | `0`                              | `false`                      | v4: escritura síncrona de los clics         |
 | `con-cola.env`  | `300`                            | `0`                              | `true`                       | v4: clics por la cola; bot HTTP con la cola |
 
-`sin-cola.env` y `con-cola.env` solo se diferencian en la cola: son la pareja que compara la v4.
+`sin-cola.env` y `con-cola.env` solo se diferencian en la cola: son la pareja que compara la v4
+(#33: `resultados/<sin-cola|con-cola>-<patrón>-<n>.json`, 5 rondas en orden equilibrado; lecturas
+de la sesión en `resultados/lecturas-v4.md` y método en el
+[informe](../docs/aprendizajes/prueba-de-carga-cola-de-clics.md)).
 `sin-cola.env` fija lo mismo que `con-cache.env`; se separan para que cada informe nombre su propia
 configuración.
 
@@ -212,15 +215,23 @@ esperada a cada enlace sin enviarla. La ejecución espera los 60 s, falla las 30
 
 ### Ejecuciones
 
-| Fichero                            | Fecha      | Commit                               | Escritura | Resultado                                                                                                                                                           |
-| ---------------------------------- | ---------- | ------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resultados/clics-sincrono-1.json` | 2026-12-06 | `0675a03` (app; script en `fc602a9`) | Síncrona  | Código 0, todos los umbrales cumplidos. 10 000 × 302, 10 301/10 301 comprobaciones. `Clics cuadrados en 115 ms (1 consulta(s)): 10000 contados de 10000 esperados.` |
+| Fichero                                     | Fecha      | Commit                               | Escritura                  | Resultado                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------- | ---------- | ------------------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resultados/clics-sincrono-1.json`          | 2026-12-06 | `0675a03` (app; script en `fc602a9`) | Síncrona                   | Código 0, todos los umbrales cumplidos. 10 000 × 302, 10 301/10 301 comprobaciones. `Clics cuadrados en 115 ms (1 consulta(s)): 10000 contados de 10000 esperados.`                                                                                                                            |
+| `resultados/clics-cola-1.json`              | 2026-12-06 | `bf41051`                            | Cola                       | Código 0, todos los umbrales cumplidos. 10 301/10 301 comprobaciones. `Clics cuadrados en 4726 ms (5 consulta(s)) y confirmados 5 s después: 10000 contados de 10000 esperados.` 0 avisos en la API.                                                                                           |
+| `resultados/clics-cola-redis-parado-1.json` | 2026-12-06 | `bf41051`                            | Cola, Redis parado a mitad | `-e VISITAS=100000`. Código 0, todos los umbrales cumplidos. 100 301/100 301 comprobaciones. `Clics cuadrados en 30605 ms (28 consulta(s)) y confirmados 5 s después: 100000 contados de 100000 esperados.` 6 308 clics escritos directo por el fallo abierto, un solo aviso de fallo abierto. |
 
 Entorno: Docker Desktop en Windows 11, `con-cache.env` (caché a 300 s, límite a 0), sin cola (aún
 no existe). Filas al empezar: 100 enlaces y 10 000 clics; al acabar, 200 y 20 000 (+100 y +10 000,
 lo enviado). Ritmo: `iterations.rate` del JSON, 1 447,6 iteraciones por segundo (k6 lo calcula
 sobre toda la prueba, no solo sobre el tramo de las visitas). Esta ejecución es anterior
 a la consulta de confirmación de 5 s.
+
+Las dos ejecuciones con la cola (#33) corrieron contra la API levantada con `con-cola.env`, con la
+cola vacía al empezar. Para parar Redis a mitad hacen falta más visitas que las 10 000 por defecto (con
+la cola duran 1,4 s): con `-e VISITAS=100000` (16 s), `docker compose stop redis` cuando el stream ya
+crece y `docker compose start redis` unos segundos después. Detalle en el
+[informe de la v4](../docs/aprendizajes/prueba-de-carga-cola-de-clics.md#bot-http-visitas-enviadas-frente-a-clics-contados).
 
 Comprobación del `teardown()` (sin JSON guardado), el mismo día y con el mismo commit: con
 `-e ESPERADAS_DE_MAS=1` (10 000 visitas) y con `-e VISITAS=1000 -e ESPERADAS_DE_MAS=1`, las dos
