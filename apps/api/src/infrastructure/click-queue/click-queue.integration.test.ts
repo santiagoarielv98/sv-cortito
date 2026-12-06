@@ -248,8 +248,8 @@ describe('cola de clics', () => {
     expect(await rowCount(code)).toBe(1);
   });
 
-  it('si Redis no está al arrancar, el bucle reintenta crear el grupo y procesa al conectar', async () => {
-    const code = await insertLink('reintento');
+  it('si Redis aún no está conectado al arrancar, el bucle espera sin avisar y procesa al conectar', async () => {
+    const code = await insertLink('arranque');
     const warnings: string[] = [];
     const { consumer, client } = await newConsumer({ logger: warningsLogger(warnings), connected: false });
 
@@ -259,8 +259,41 @@ describe('cola de clics', () => {
     await queued().recordClicks([aClick(code)]);
 
     await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
+    // La caída ya la avisa el cliente de Redis: el consumidor no añade otro aviso en cada arranque.
+    expect(warnings).toHaveLength(0);
+  });
+
+  it('si XGROUP CREATE falla, el bucle avisa una vez y lo reintenta hasta que funciona', async () => {
+    const code = await insertLink('reintento');
+    const warnings: string[] = [];
+    const { consumer } = await newConsumer({ logger: warningsLogger(warnings) });
+    // Una clave de otro tipo con el nombre del stream: XGROUP CREATE falla con WRONGTYPE.
+    await redis.set(stream, 'no soy un stream');
+
+    consumer.start();
+    await waitUntil(async () => Promise.resolve(warnings.length > 0), 'el aviso del fallo');
+    await sleep(150);
+    await redis.del(stream);
+    await queued().recordClicks([aClick(code)]);
+
+    await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
     // Varios intentos fallidos, un solo aviso por racha.
     expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('WRONGTYPE');
+  });
+
+  it('si el grupo desaparece (un FLUSHDB), lo vuelve a crear y sigue procesando', async () => {
+    const code = await insertLink('vaciado');
+    const { consumer } = await newConsumer();
+    await drain(consumer);
+    await flush();
+    await queued().recordClicks([aClick(code)]);
+
+    // El primer intento se encuentra con NOGROUP; el siguiente recrea el grupo y lee.
+    await expect(consumer.processBatch()).rejects.toThrow(/NOGROUP/);
+    await drain(consumer);
+
+    expect(await counter(code)).toBe(1);
   });
 
   it('detener el consumidor cierra su conexión', async () => {

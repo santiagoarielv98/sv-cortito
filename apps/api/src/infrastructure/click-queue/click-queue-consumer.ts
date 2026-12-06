@@ -137,6 +137,12 @@ export function clickQueueConsumer({
     // Un aviso por racha: con Redis caído fallaría cada segundo.
     let isFailureReported = false;
     while (isRunning) {
+      // Desconectado: ni se intenta, y sin aviso (la caída ya la avisó el cliente, redis-client.ts).
+      // Así tampoco avisa en cada arranque, cuando el bucle empieza antes de que conecte.
+      if (!redis.isReady) {
+        await pause(retryDelayMs);
+        continue;
+      }
       try {
         await readAndRecord(blockMs);
         isFailureReported = false;
