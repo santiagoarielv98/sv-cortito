@@ -44,7 +44,7 @@ sequenceDiagram
     V->>R: XADD click-events * eventId code clickedAt device country (máx. 200 ms)
     Note over V: si vence o falla: escribe directo en Postgres (fallo abierto)
     V-->>V: 302 sin esperar al consumidor
-    C->>R: XAUTOCLAIM (al arrancar y cada 30 s: pendientes de otros con > 30 s)
+    C->>R: XAUTOCLAIM (al arrancar y cada 30 s: pendientes de otros con > 60 s)
     C->>R: XREADGROUP … 0 (mis pendientes primero)
     C->>R: XREADGROUP … > COUNT 100 BLOCK 1000 (los nuevos)
     R-->>C: lote de entradas (quedan en mi lista de pendientes)
@@ -82,9 +82,12 @@ sequenceDiagram
     solo se recuperan con `XAUTOCLAIM`.
 - **`XAUTOCLAIM`**
   ([`click-queue-consumer.ts`](../../apps/api/src/infrastructure/click-queue/click-queue-consumer.ts)):
-  al arrancar y cada 30 s, «pásame a mí las entradas pendientes con más de 30 s sin confirmar».
+  al arrancar y cada 30 s, «pásame a mí las entradas pendientes con más de 60 s sin confirmar».
   Devuelve un cursor; se repite hasta `0-0` y lo reclamado pasa por el mismo camino que un lote
-  leído. Los umbrales son parámetros: los tests usan 100 ms.
+  leído. Los umbrales son parámetros: los tests usan 100 ms. Los 60 s superan la pausa máxima
+  entre reintentos (30 s) más un lote: un consumidor vivo que espera a que vuelva Postgres no pierde
+  sus pendientes ante otro que los crea abandonados (si pasara, no se contarían dos veces, pero
+  ambos trabajarían el mismo lote).
 - **El stream solo guarda lo pendiente**: `XACK` + `XDEL` en un `MULTI` tras el `COMMIT`. «Cola
   vacía» es `XLEN click-events` = 0, y no hace falta `MAXLEN` (que podría recortar algo sin
   procesar). Coste: si Postgres está caído mucho rato, el stream crece en la memoria de Redis.

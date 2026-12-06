@@ -82,7 +82,9 @@ export function clickQueueConsumer({
   blockMs = 1000,
   retryDelayMs = 1000,
   maxRetryDelayMs = 30_000,
-  claimIdleMs = 30_000,
+  // Más que la pausa máxima entre reintentos más un lote: un consumidor vivo que espera esos 30 s
+  // (Postgres caído) no puede perder sus pendientes ante otro consumidor que los crea abandonados.
+  claimIdleMs = 60_000,
   claimIntervalMs = 30_000,
   commandTimeoutMs = 2000,
   readTimeoutMarginMs = 1000,
