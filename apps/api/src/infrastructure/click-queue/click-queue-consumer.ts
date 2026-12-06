@@ -2,7 +2,7 @@ import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Click } from '../../domain/click.ts';
-import type { RedisClient } from '../cache/redis-client.ts';
+import { withTimeout, type RedisClient } from '../cache/redis-client.ts';
 import { isDataOrIntegrityError, rootErrorMessage, sqlStateOf } from '../database/postgres-errors.ts';
 import { CLICK_GROUP, CLICK_STREAM, parseClickEvent } from './click-event.ts';
 
@@ -28,6 +28,14 @@ type Dependencies = {
   claimIdleMs?: number;
   /** Cada cuánto se buscan pendientes que reclamar (también al arrancar). */
   claimIntervalMs?: number;
+  /**
+   * Lo máximo que se espera a Redis en cada comando (`withTimeout`): con Redis conectado pero
+   * colgado, el bucle no se queda esperando para siempre. La lectura con BLOCK espera BLOCK + margen.
+   */
+  commandTimeoutMs?: number;
+  readTimeoutMarginMs?: number;
+  /** Lo máximo que `stop()` espera al lote en curso antes de cerrar la conexión. */
+  stopTimeoutMs?: number;
 };
 
 export type ClickQueueConsumer = {
@@ -35,7 +43,10 @@ export type ClickQueueConsumer = {
   start(): void;
   /** Procesa un lote sin esperar a que lleguen eventos y dice cuántas entradas leyó (0: cola vacía). */
   processBatch(): Promise<number>;
-  /** Detiene el bucle y cierra la conexión del consumidor. */
+  /**
+   * Detiene el bucle esperando al lote en curso (como mucho `stopTimeoutMs`) y cierra la conexión del
+   * consumidor.
+   */
   stop(): Promise<void>;
 };
 
@@ -69,6 +80,19 @@ export function retryDelay({
   return Math.min(initialMs * 2 ** (failures - 1), maxMs);
 }
 
+/** Espera a que la promesa termine, como mucho `ms`. No lanza: solo se usa para esperar. */
+async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([promise.catch(() => undefined), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Consumidor de la cola de clics en el mismo proceso que la API (v4). Lee lotes con un grupo de
  * consumidores, los escribe en Postgres en una transacción y solo después los confirma (`XACK`) y los
@@ -88,6 +112,9 @@ export function clickQueueConsumer({
   maxRetryDelayMs = 30_000,
   claimIdleMs = 30_000,
   claimIntervalMs = 30_000,
+  commandTimeoutMs = 2000,
+  readTimeoutMarginMs = 1000,
+  stopTimeoutMs = 5000,
 }: Dependencies): ClickQueueConsumer {
   let isGroupReady = false;
 
@@ -95,7 +122,7 @@ export function clickQueueConsumer({
     if (isGroupReady) return;
     try {
       // Desde `0` y no desde `$`: lo publicado antes de existir el grupo también se lee.
-      await redis.xGroupCreate(stream, group, '0', { MKSTREAM: true });
+      await withTimeout(redis.xGroupCreate(stream, group, '0', { MKSTREAM: true }), commandTimeoutMs);
     } catch (error) {
       // BUSYGROUP: ya existe (otro proceso o un arranque anterior). Cualquier otro error, al bucle.
       if (!errorMessage(error).startsWith('BUSYGROUP')) throw error;
@@ -105,12 +132,16 @@ export function clickQueueConsumer({
 
   /** `0`: los pendientes de este consumidor (leídos y sin confirmar). `>`: los que nadie ha leído. */
   async function read(id: '0' | '>', block: number | undefined): Promise<StreamEntry[]> {
-    // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre.
-    const reply = await redis.xReadGroup(
-      group,
-      consumerName,
-      { key: stream, id },
-      block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
+    // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre. Con BLOCK, el timeout deja
+    // margen sobre la espera normal de Redis.
+    const reply = await withTimeout(
+      redis.xReadGroup(
+        group,
+        consumerName,
+        { key: stream, id },
+        block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
+      ),
+      block === undefined ? commandTimeoutMs : block + readTimeoutMarginMs,
     );
     return readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
   }
@@ -125,7 +156,10 @@ export function clickQueueConsumer({
     let claimed = 0;
     do {
       const reply = claimReplySchema.parse(
-        await redis.xAutoClaim(stream, group, consumerName, claimIdleMs, cursor, { COUNT: batchSize }),
+        await withTimeout(
+          redis.xAutoClaim(stream, group, consumerName, claimIdleMs, cursor, { COUNT: batchSize }),
+          commandTimeoutMs,
+        ),
       );
       cursor = reply.nextId;
       // null: una entrada borrada del stream que seguía pendiente; Redis ya la quita de la lista.
@@ -183,7 +217,7 @@ export function clickQueueConsumer({
     }
     // Solo tras confirmar la transacción: si algo falla antes, los eventos siguen pendientes.
     const ids = entries.map(({ id }) => id);
-    await redis.multi().xAck(stream, group, ids).xDel(stream, ids).exec();
+    await withTimeout(redis.multi().xAck(stream, group, ids).xDel(stream, ids).exec(), commandTimeoutMs);
   }
 
   async function recordOneByOne(batch: { entryId: string; click: Click }[]): Promise<void> {
@@ -262,11 +296,15 @@ export function clickQueueConsumer({
     async stop() {
       isRunning = false;
       wakeUp?.();
-      // destroy() y no close(): close() espera las respuestas pendientes y un `BLOCK` (o un Redis
-      // colgado) la retrasaría. Lo leído y no confirmado sigue pendiente en el grupo y el `event_id`
-      // evita contarlo dos veces si ya se escribió.
+      // El lote en curso termina (escrito y confirmado) antes de cerrar la conexión, con un tope: con
+      // Redis o Postgres colgados, el apagado no espera más de `stopTimeoutMs`.
+      if (loop !== null) await settlesWithin(loop, stopTimeoutMs);
+      // destroy() y no close(): close() espera las respuestas pendientes y un Redis colgado la
+      // retrasaría. Lo leído y no confirmado sigue pendiente en el grupo: lo reclama el siguiente
+      // arranque, y el `event_id` evita contarlo dos veces si ya se escribió.
+      // Sin volver a esperar al bucle: si sigue vivo es porque Postgres no contesta, y ya no podrá
+      // confirmar nada; termina solo (isRunning es falso) cuando la consulta acabe.
       if (redis.isOpen) redis.destroy();
-      await loop;
     },
   };
 }

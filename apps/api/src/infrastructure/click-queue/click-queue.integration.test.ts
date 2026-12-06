@@ -79,10 +79,29 @@ function queued(client: RedisClient = redis, logger = silent): LinkRepository {
 
 /** Un consumidor con su propia conexión, como en main.ts. Se detiene (y la cierra) al acabar el test. */
 async function newConsumer(
-  options: { logger?: Logger; connected?: boolean; links?: LinkRepository } = {},
+  options: {
+    logger?: Logger;
+    connected?: boolean;
+    links?: LinkRepository;
+    /** Para conectar a través del proxy congelable. */
+    redisUrl?: string;
+    /** Los tiempos de producción en vez de los cortos de los tests. */
+    productionTimings?: boolean;
+    stopTimeoutMs?: number;
+  } = {},
 ): Promise<{ consumer: ClickQueueConsumer; client: ReturnType<typeof connectTestRedis> }> {
-  const client = connectTestRedis();
+  const client = connectTestRedis(options.redisUrl);
   if (options.connected ?? true) await client.connect();
+  const timings = options.productionTimings
+    ? {}
+    : {
+        blockMs: 100,
+        commandTimeoutMs: 300,
+        readTimeoutMarginMs: 300,
+        retryDelayMs: 50,
+        maxRetryDelayMs: 200,
+        ...(options.stopTimeoutMs === undefined ? {} : { stopTimeoutMs: options.stopTimeoutMs }),
+      };
   const consumer = clickQueueConsumer({
     redis: client.redis,
     links: options.links ?? postgresLinks,
@@ -90,10 +109,9 @@ async function newConsumer(
     stream,
     group,
     consumerName: `test-${randomUUID()}`,
-    retryDelayMs: 50,
-    maxRetryDelayMs: 200,
     claimIdleMs: 100,
     claimIntervalMs: 50,
+    ...timings,
   });
   cleanups.push(async () => {
     await consumer.stop();
@@ -150,6 +168,12 @@ function flakyPostgres() {
       isFailing = false;
     },
   };
+}
+
+/** El Redis de pruebas, como destino del proxy congelable. */
+function redisTarget(): { host: string; port: number } {
+  const target = new URL(testRedisUrl);
+  return { host: target.hostname, port: Number(target.port) };
 }
 
 async function pendingCount(): Promise<number> {
@@ -363,6 +387,62 @@ describe('cola de clics', () => {
 
     expect(client.redis.isOpen).toBe(false);
   });
+
+  it('detener el consumidor con un lote en curso espera a que quede escrito y confirmado', async () => {
+    const code = await insertLink('apagado');
+    let releaseWrite = (): void => undefined;
+    const writeGate = new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+    let isWriting = false;
+    const slowPostgres: LinkRepository = {
+      ...postgresLinks,
+      async recordClicks(batch) {
+        isWriting = true;
+        await writeGate;
+        await postgresLinks.recordClicks(batch);
+      },
+    };
+    const { consumer, client } = await newConsumer({ links: slowPostgres });
+    consumer.start();
+    await queued().recordClicks([aClick(code)]);
+    await waitUntil(async () => Promise.resolve(isWriting), 'el lote en curso');
+
+    const stopping = consumer.stop();
+    releaseWrite();
+    await stopping;
+
+    expect(await counter(code)).toBe(1);
+    expect(await redis.xLen(stream)).toBe(0);
+    expect(await pendingCount()).toBe(0);
+    expect(client.redis.isOpen).toBe(false);
+  });
+
+  it('con Postgres colgado a mitad de lote, stop() no espera más del tope y el lote sigue pendiente', async () => {
+    const code = await insertLink('pgcolgado');
+    let isWriting = false;
+    const hungPostgres: LinkRepository = {
+      ...postgresLinks,
+      async recordClicks() {
+        isWriting = true;
+        // Nunca termina: una consulta que Postgres no contesta.
+        await new Promise<never>(() => undefined);
+      },
+    };
+    const { consumer, client } = await newConsumer({ links: hungPostgres, stopTimeoutMs: 200 });
+    consumer.start();
+    await queued().recordClicks([aClick(code)]);
+    await waitUntil(async () => Promise.resolve(isWriting), 'el lote en curso');
+
+    const startedAt = performance.now();
+    await consumer.stop();
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(1000);
+    expect(client.redis.isOpen).toBe(false);
+    // Sin confirmar: lo reclamará el siguiente arranque.
+    expect(await pendingCount()).toBe(1);
+  });
 });
 
 describe('consumidor con Postgres caído', () => {
@@ -478,8 +558,7 @@ describe('cola de clics con Redis caído o colgado', () => {
   });
 
   it('con Redis colgado vence a los 200 ms y escribe directo; al descongelar, el evento llega y cuenta una vez', async () => {
-    const target = new URL(testRedisUrl);
-    const proxy = await startFreezableProxy({ host: target.hostname, port: Number(target.port) });
+    const proxy = await startFreezableProxy(redisTarget());
     cleanups.push(proxy.close);
     const hung = connectTestRedis(proxy.url);
     cleanups.push(hung.close);
@@ -507,5 +586,48 @@ describe('cola de clics con Redis caído o colgado', () => {
     expect(await counter(code)).toBe(1);
     expect(await rowCount(code)).toBe(1);
     expect(await redis.xLen(stream)).toBe(0);
+  });
+
+  it('con el Redis del consumidor colgado un rato, el bucle avisa, sigue vivo y procesa lo pendiente al volver', async () => {
+    const proxy = await startFreezableProxy(redisTarget());
+    cleanups.push(proxy.close);
+    const code = await insertLink('congelado');
+    const warnings: string[] = [];
+    const { consumer } = await newConsumer({ redisUrl: proxy.url, logger: warningsLogger(warnings) });
+    consumer.start();
+    await queued().recordClicks([aClick(code)]);
+    await waitUntil(async () => (await counter(code)) === 1, 'el primer clic, antes de congelar');
+
+    proxy.freeze();
+    // Publicado por la conexión de la API, que no pasa por el proxy: espera en el stream.
+    await queued().recordClicks([aClick(code), aClick(code)]);
+    // Sin timeout, el comando en curso esperaría para siempre y no habría aviso.
+    await waitUntil(async () => Promise.resolve(warnings.length > 0), 'el aviso del comando vencido');
+    expect(await counter(code)).toBe(1);
+
+    proxy.thaw();
+    await waitUntil(async () => (await counter(code)) === 3, 'los clics retenidos');
+    await waitUntil(async () => (await redis.xLen(stream)) === 0, 'la cola vacía');
+    expect(await rowCount(code)).toBe(3);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('did not answer');
+  });
+
+  it('con el Redis del consumidor colgado, stop() termina en menos de 6 s', { timeout: 10_000 }, async () => {
+    const proxy = await startFreezableProxy(redisTarget());
+    cleanups.push(proxy.close);
+    const code = await insertLink('pararcolgado');
+    const { consumer, client } = await newConsumer({ redisUrl: proxy.url, productionTimings: true });
+    consumer.start();
+    await queued().recordClicks([aClick(code)]);
+    await waitUntil(async () => (await counter(code)) === 1, 'el clic, antes de congelar');
+
+    proxy.freeze();
+    const startedAt = performance.now();
+    await consumer.stop();
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(6000);
+    expect(client.redis.isOpen).toBe(false);
   });
 });
