@@ -1,6 +1,7 @@
 # Roadmap · sv-cortito
 
-> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 (pendiente de merge). Acortador de enlaces
+> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 · v4 · 2026-12-06 (pendiente de merge).
+> Acortador de enlaces
 > con analíticas. Lo que lo hace serio: medir, optimizar y demostrarlo con números.
 
 ## Versiones
@@ -73,7 +74,7 @@ global, caché y k6 (v3), clics por eventos (v4) y ejecutar el bot contra produc
 
 ## v3: estado
 
-Completada en la rama `v3`, **pendiente de merge** (PR #26). Spec en [`specs/v3.md`](specs/v3.md)
+Completada y mergeada en `main` (PR #26). Spec en [`specs/v3.md`](specs/v3.md)
 y resumen para revisarla en [`versiones/v3.md`](versiones/v3.md). Tickets #22–#25 cerrados; gate
 completo en verde el 2026-12-05 (165 unitarios, 36 de integración, 12 e2e).
 
@@ -93,7 +94,41 @@ AWS, medir contra la URL pública o en el CI, caché negativa, del listado o de 
 límite en `/api/*` y el resto de rutas, leer `X-Forwarded-For`, ventana deslizante o token bucket,
 cabeceras `RateLimit-*`, afinar el pool de Postgres, e2e de la página 429 y clics por eventos (v4).
 Tampoco se midió dónde se va el tiempo de la redirección (esperas de bloqueo, pool, CPU): queda
-como siguiente paso del informe.
+como siguiente paso del informe (las esperas de bloqueo se midieron en la v4; el pool y la CPU,
+no).
+
+## v4: estado
+
+Completada en la rama `v4`, **pendiente de merge** (PR #27). Spec en [`specs/v4.md`](specs/v4.md)
+y resumen para revisarla en [`versiones/v4.md`](versiones/v4.md). Tickets #28–#33 cerrados; gate
+completo en verde el 2026-12-06 (197 unitarios, 65 de integración, 12 e2e).
+
+- [x] Cada clic lleva un id de evento y se escribe en lotes de forma idempotente: el mismo evento
+      dos veces cuenta una (revisión v4 del [ADR 0008](adr/0008-tabla-de-clics-junto-al-contador.md)).
+- [x] Cola de clics en Redis Streams con consumidor en el proceso de la API, opcional
+      (`CLICK_QUEUE_ENABLED`) y con fallo abierto a Postgres
+      ([ADR 0012](adr/0012-clics-por-eventos-con-redis-streams.md),
+      [nota](aprendizajes/cola-de-clics-al-menos-una-vez.md)). Activa en compose, con Redis
+      persistente (AOF); Render no cambia.
+- [x] **«Sin perder clics»**: el bot HTTP con k6 (`carga/clics.js`) cuadra enlace a enlace con la
+      cola (10 000 de 10 000) y parando Redis a mitad (100 000 de 100 000); en las 20 ejecuciones
+      de carga, filas nuevas = redirecciones (4 692 601).
+- [x] **«Baja la latencia»**, con un matiz: con la regla fijada antes de medir, el p95 baja de
+      40,57 a 5,88 ms con 1 000 enlaces y de 117,87 a 6,99 ms con uno, sin solapar rangos; pero la
+      cola aplaza las escrituras y, con carga máxima (modelo cerrado), el contador llegó a ir
+      ~2,5 minutos por detrás. Se acepta y se documenta, sin aviso en el panel
+      ([informe](aprendizajes/prueba-de-carga-cola-de-clics.md),
+      [revisión v4 del ADR 0012](adr/0012-clics-por-eventos-con-redis-streams.md#revisión-v4-33)).
+- [x] Dónde espera Postgres sin la cola: en el enlace caliente, la mayoría de conexiones esperan el
+      bloqueo de la fila del contador (diagnóstico fuera del protocolo, una ejecución).
+
+Quedó fuera (spec, «Fuera de alcance»): Redis en Render o en un servicio alojado y cualquier cosa
+en AWS, un proceso aparte para el consumidor, otros brokers o librerías (Kafka, BullMQ…), recortar
+el stream (`MAXLEN`), cola de mensajes fallidos y métricas de la cola, avisos en la web sobre el
+retraso, pasar el bot en proceso por la cola, quitar el contador de `links`, instrumentar el pool
+de `pg`, pruebas de carga contra la URL pública o en el CI y limpiar los consumidores antiguos del
+grupo. Sin medir: CPU por contenedor, la pérdida del AOF `everysec` ante una caída no ordenada y el
+atraso con tráfico abierto.
 
 ## Preguntas abiertas
 
@@ -107,5 +142,10 @@ como siguiente paso del informe.
 - ¿Se ejecuta el bot contra la base de datos de producción (Neon) para que la demo pública tenga
   datos? Escribiría enlaces `bot-…` y clics simulados en el plan gratuito (1 GB). No se ha hecho;
   lo decide Santiago.
-- ¿Caché y límite de visitas en la demo pública? Requiere un Redis alojado sin coste y resolver la
-  identidad del cliente detrás del proxy de Render (spec v3, decisión 12). No se ha hecho.
+- ¿Caché, límite de visitas y cola de clics en la demo pública? Requiere un Redis alojado sin
+  coste (con persistencia y sin desalojo de claves para la cola) y resolver la identidad del
+  cliente detrás del proxy de Render (spec v3, decisión 12; spec v4, decisión 14). No se ha hecho.
+- ¿El consumidor de la cola aguanta una carga realista? Con 50 usuarios sin pausa se quedó atrás;
+  falta una prueba con tráfico abierto (`constant-arrival-rate`) que diga si `XLEN` vuelve a ~0
+  durante la prueba (revisión v4 del ADR 0012).
+- Siguiente versión: el roadmap no tiene una v5 definida.

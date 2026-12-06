@@ -18,7 +18,40 @@ describe('loadConfig', () => {
       redisUrl: null,
       linkCacheTtlSeconds: 300,
       rateLimitPerMinute: 0,
+      clickQueueEnabled: false,
     });
+  });
+
+  it('CLICK_QUEUE_ENABLED=true activa la cola si hay REDIS_URL', () => {
+    const config = loadConfig({
+      ...validEnv,
+      REDIS_URL: 'redis://localhost:6379',
+      CLICK_QUEUE_ENABLED: 'true',
+    });
+    expect(config.clickQueueEnabled).toBe(true);
+  });
+
+  it('CLICK_QUEUE_ENABLED=false la deja desactivada aunque haya Redis', () => {
+    const config = loadConfig({
+      ...validEnv,
+      REDIS_URL: 'redis://localhost:6379',
+      CLICK_QUEUE_ENABLED: 'false',
+    });
+    expect(config.clickQueueEnabled).toBe(false);
+  });
+
+  it('no arranca si se pide la cola sin REDIS_URL, en vez de escribir los clics como si no la hubiera', () => {
+    expect(() => loadConfig({ ...validEnv, CLICK_QUEUE_ENABLED: 'true' })).toThrow(
+      /CLICK_QUEUE_ENABLED.*REDIS_URL/,
+    );
+  });
+
+  it('falla si CLICK_QUEUE_ENABLED no es exactamente true o false', () => {
+    for (const value of ['yes', '1', '', 'TRUE']) {
+      expect(() =>
+        loadConfig({ ...validEnv, REDIS_URL: 'redis://localhost:6379', CLICK_QUEUE_ENABLED: value }),
+      ).toThrow(/CLICK_QUEUE_ENABLED/);
+    }
   });
 
   it('RATE_LIMIT_PER_MINUTE activa el límite si hay REDIS_URL', () => {

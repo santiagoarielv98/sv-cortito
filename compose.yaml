@@ -17,11 +17,16 @@ services:
       timeout: 3s
       retries: 15
 
-  # Caché de enlaces (ADR 0010). Sin volumen con nombre: todo lo que guarda se puede volver a leer
-  # de Postgres.
+  # Caché de enlaces (ADR 0010), límite de visitas (ADR 0011) y cola de clics (ADR 0012). La caché y
+  # el límite se pueden perder sin más, pero la cola guarda clics que aún no están en Postgres: por
+  # eso AOF (registro de cada escritura, `fsync` al disco cada segundo) y un volumen con nombre. Vaciarlo es un paso
+  # manual (docs/despliegue.md).
   # El puerto publicado es para `pnpm dev` y `pnpm test:integration`, como el de Postgres.
   redis:
     image: redis:8-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'everysec']
+    volumes:
+      - redis-data:/data
     ports:
       - '6379:6379'
     healthcheck:
@@ -44,6 +49,9 @@ services:
       # Visitas por minuto y cliente a la redirección. El e2e hace menos de 50; la prueba de carga
       # lo pone a 0 (carga/*-cache.env) o lo baja para provocar el 429 (carga/limite.env).
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
+      # Cola de clics (ADR 0012): activa en local y en el e2e. Los ficheros de carga de la v3 la
+      # desactivan para reproducir la escritura síncrona.
+      CLICK_QUEUE_ENABLED: ${CLICK_QUEUE_ENABLED:-true}
     ports:
       - '3000:3000'
     depends_on:
@@ -74,3 +82,4 @@ services:
 
 volumes:
   db-data:
+  redis-data:

@@ -1,0 +1,25 @@
+# Diagnóstico posterior (no cuenta en la tabla): mismo muestreo que la ronda 1, en una transacción larga (DO sin COMMIT).
+# k6: diagnostico-pg-sin-cola-caliente.json (sin-cola.env). Último GET /:code: 05:41:01.332 UTC, medición ~05:40:31–05:41:01.
+# Salida de psql copiada tal cual (sin la tabla muestra a muestra). Ver docs/aprendizajes/prueba-de-carga-cola-de-clics.md.
+CREATE TABLE
+DO
+ wait_type |      wait_event       |        state        | samples_seen | total | avg_per_sample | max
+-----------+-----------------------+---------------------+--------------+-------+----------------+-----
+ LWLock    | MultiXactOffsetSLRU   | active              |           30 |   159 |           3.98 |   8
+ -         | -                     | active              |           39 |   132 |           3.30 |   9
+ Lock      | transactionid         | active              |           11 |    58 |           1.45 |   9
+ LWLock    | MultiXactMemberSLRU   | active              |            5 |    28 |           0.70 |   7
+ Client    | ClientRead            | idle in transaction |            7 |     8 |           0.20 |   2
+ IO        | SlruRead              | active              |            5 |     5 |           0.13 |   1
+ IO        | WalSync               | active              |            4 |     4 |           0.10 |   1
+ LWLock    | LockManager           | active              |            1 |     2 |           0.05 |   2
+ LWLock    | MultiXactMemberBuffer | active              |            1 |     1 |           0.03 |   1
+ LWLock    | BufferContent         | active              |            1 |     1 |           0.03 |   1
+ Client    | ClientRead            | idle                |            1 |     1 |           0.03 |   1
+ Client    | ClientRead            | active              |            1 |     1 |           0.03 |   1
+(12 rows)
+
+    first     |     last     | samples
+--------------+--------------+---------
+ 05:40:38.237 | 05:40:57.772 |      40
+(1 row)

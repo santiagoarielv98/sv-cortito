@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { ShortCode } from '../../domain/short-code.ts';
 import { inMemoryLinkRepository } from '../../test-support/in-memory-link-repository.ts';
@@ -163,7 +164,7 @@ describe('GET /api/links/{code}/stats', () => {
     await create({ targetUrl: 'https://example.com' });
     const code = 'abc1234' as ShortCode;
     for (const country of [null, 'UY', 'AR', 'ES', 'ES']) {
-      await links.recordClick({ code, clickedAt: now, device: 'desktop', country });
+      await links.recordClicks([{ eventId: randomUUID(), code, clickedAt: now, device: 'desktop', country }]);
     }
 
     const res = await stats(app, 'abc1234');
@@ -242,7 +243,7 @@ describe('GET /:code', () => {
     expect(links.all()[0]?.clicks).toBe(1);
   });
 
-  it('registra el clic con el dispositivo del User-Agent, la hora del reloj y sin país', async () => {
+  it('registra el clic con un id de evento, el dispositivo del User-Agent, la hora del reloj y sin país', async () => {
     const { app, create, links } = setup(['abc1234']);
     await create({ targetUrl: 'https://example.com/destino' });
     const android =
@@ -250,9 +251,12 @@ describe('GET /:code', () => {
 
     await app.request('/abc1234', { headers: { 'User-Agent': android } });
 
-    expect(links.recordedClicks()).toEqual([
-      { code: 'abc1234', clickedAt: now, device: 'mobile', country: null },
-    ]);
+    const recorded = links.recordedClicks();
+    expect(recorded).toMatchObject([{ code: 'abc1234', clickedAt: now, device: 'mobile', country: null }]);
+    // main.ts y la app de pruebas usan crypto.randomUUID: un UUID versión 4.
+    expect(recorded[0]?.eventId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
   });
 
   it('responde 404 en HTML si no existe', async () => {

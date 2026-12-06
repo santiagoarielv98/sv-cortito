@@ -1,0 +1,302 @@
+{
+    "metrics": {
+        "checks{fase:visitas}": {
+            "passes": 100000,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_connecting": {
+            "max": 1.221603,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.00009173076699029126,
+            "min": 0,
+            "med": 0
+        },
+        "iteration_duration": {
+            "avg": 3.2083960709500294,
+            "min": 1.023806,
+            "med": 2.3114995,
+            "max": 77.760046,
+            "p(90)": 3.836653300000002,
+            "p(95)": 13.30201
+        },
+        "checks": {
+            "passes": 100301,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "iterations": {
+            "count": 100000,
+            "rate": 1927.139107358805
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 3.2238346168155587,
+            "min": 0.949159,
+            "med": 2.2519435000000003,
+            "max": 77.68033,
+            "p(90)": 4.6375962000000035,
+            "p(95)": 13.114068099999992
+        },
+        "vus": {
+            "max": 20,
+            "value": 0,
+            "min": 0
+        },
+        "checks{fase:teardown}": {
+            "passes": 301,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 103000,
+            "value": 0
+        },
+        "http_req_duration": {
+            "min": 0.949159,
+            "med": 2.2519435000000003,
+            "max": 77.68033,
+            "p(90)": 4.6375962000000035,
+            "p(95)": 13.114068099999992,
+            "avg": 3.2238346168155587
+        },
+        "http_req_sending": {
+            "avg": 0.007293736097087259,
+            "min": 0.001933,
+            "med": 0.00513,
+            "max": 2.413519,
+            "p(90)": 0.007946,
+            "p(95)": 0.010661
+        },
+        "http_req_failed{fase:visitas}": {
+            "passes": 0,
+            "fails": 100000,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0
+        },
+        "http_reqs": {
+            "count": 103000,
+            "rate": 1984.953280579569
+        },
+        "data_sent": {
+            "rate": 329211.0538570866,
+            "count": 17082890
+        },
+        "visitas_302": {
+            "rate": 1927.139107358805,
+            "count": 100000,
+            "thresholds": {
+                "count==100000": false
+            }
+        },
+        "data_received": {
+            "count": 63395090,
+            "rate": 1221711.571535311
+        },
+        "vus_max": {
+            "max": 20,
+            "value": 20,
+            "min": 20
+        },
+        "http_req_waiting": {
+            "avg": 3.1726001300971167,
+            "min": 0.896696,
+            "med": 2.202962,
+            "max": 77.626454,
+            "p(90)": 4.5740366,
+            "p(95)": 13.054843899999986
+        },
+        "http_req_blocked": {
+            "min": 0.000571,
+            "med": 0.001753,
+            "max": 1.340215,
+            "p(90)": 0.002715,
+            "p(95)": 0.003136,
+            "avg": 0.0022492155922330475
+        },
+        "http_req_receiving": {
+            "min": 0.011052,
+            "med": 0.031702,
+            "max": 3.546226,
+            "p(90)": 0.0599581,
+            "p(95)": 0.07954605,
+            "avg": 0.04394075062135873
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "q5a6X3z",
+            "Li4Slxz",
+            "sk9Dnqu",
+            "x4DYEhl",
+            "T0ezOEw",
+            "Jy8AYo4",
+            "azMvl1H",
+            "3hjbkS9",
+            "I1BlUUk",
+            "xNXSZpQ",
+            "FyO4q8h",
+            "Eqfs15R",
+            "lclVdbR",
+            "PYqZipU",
+            "P8HI3Qn",
+            "C1cLGpl",
+            "jbTuCdM",
+            "zrQMr1j",
+            "1zP9k8K",
+            "BL8ko9B",
+            "4Ttjg0R",
+            "9DXGEuP",
+            "X7pgPbY",
+            "dwYR5Qs",
+            "hOozrN2",
+            "GTFms6C",
+            "i0iBWt0",
+            "7mPxSBh",
+            "iGZsokN",
+            "cJvaNK8",
+            "u4zjyYN",
+            "sQ3ptmz",
+            "RcMI2wD",
+            "R0V6n0b",
+            "rghlMjp",
+            "7ZGqhYP",
+            "KaTIcD8",
+            "XrbDHmK",
+            "H2pWdCH",
+            "KtojXUh",
+            "fodemeJ",
+            "IIhaRSd",
+            "MIDPH0V",
+            "L912PGt",
+            "nyWjKhl",
+            "TkhV2uY",
+            "JTZeard",
+            "d6S8oyf",
+            "ptJegDH",
+            "8WLEry7",
+            "u7PQGW6",
+            "gSGhksf",
+            "hSsAlmk",
+            "q9u1sl6",
+            "s9alsD5",
+            "YX3BdrW",
+            "KWl4CiU",
+            "f0peu4q",
+            "FGF905p",
+            "v4j9q0B",
+            "u1PjHFq",
+            "YZ6pnhe",
+            "mxn2nMt",
+            "Lsx5RvU",
+            "DXLCHH5",
+            "keo0rJD",
+            "LG1TIiA",
+            "6PGtJTu",
+            "3JZU2Q3",
+            "7viqGDw",
+            "i0V1PEr",
+            "AeOCWlZ",
+            "Ng8qjgG",
+            "2wdDiVb",
+            "FJ9a0DP",
+            "KTr6n8s",
+            "3mdEjBw",
+            "dNjvnGS",
+            "kAfi3ff",
+            "Gv70v6c",
+            "XFWXZAA",
+            "13dNDpw",
+            "blpv1CE",
+            "Wy7mc3O",
+            "Ogt3ZgJ",
+            "DtSX6RR",
+            "Ci1td1g",
+            "gG6wudB",
+            "7GLJqip",
+            "QMq9NKn",
+            "2FRNrAi",
+            "hmjpIOe",
+            "PmzRrSi",
+            "c63uko5",
+            "UG3Cs6R",
+            "b3BvDH4",
+            "HnSgN9F",
+            "pChlkwv",
+            "ni7MJ2V",
+            "vpjrJVU"
+        ]
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "teardown": {
+                "groups": {},
+                "checks": {
+                        "totalClicks del enlace igual a sus visitas enviadas": {
+                            "name": "totalClicks del enlace igual a sus visitas enviadas",
+                            "path": "::teardown::totalClicks del enlace igual a sus visitas enviadas",
+                            "id": "3404b1db2a1bf182b331010222f78516",
+                            "passes": 100,
+                            "fails": 0
+                        },
+                        "filas del enlace (suma de byDevice) iguales a sus visitas enviadas": {
+                            "passes": 100,
+                            "fails": 0,
+                            "name": "filas del enlace (suma de byDevice) iguales a sus visitas enviadas",
+                            "path": "::teardown::filas del enlace (suma de byDevice) iguales a sus visitas enviadas",
+                            "id": "1c1c1817565c8b9e18df6eebd3c150db"
+                        },
+                        "byDevice del enlace igual al reparto esperado": {
+                            "path": "::teardown::byDevice del enlace igual al reparto esperado",
+                            "id": "598fa48cc98013d1da0dcb22e13bf95c",
+                            "passes": 100,
+                            "fails": 0,
+                            "name": "byDevice del enlace igual al reparto esperado"
+                        },
+                        "suma de totalClicks igual a las 302 enviadas": {
+                            "name": "suma de totalClicks igual a las 302 enviadas",
+                            "path": "::teardown::suma de totalClicks igual a las 302 enviadas",
+                            "id": "4cf5cb5187e95fbc432a38c7ac520736",
+                            "passes": 1,
+                            "fails": 0
+                        }
+                    },
+                "name": "teardown",
+                "path": "::teardown",
+                "id": "a8a9942382e8ffe2e56ef29e664b8229"
+            }
+        },
+        "checks": {
+            "responde 302": {
+                "name": "responde 302",
+                "path": "::responde 302",
+                "id": "89648d8991603754c0a91aaae55c6c68",
+                "passes": 100000,
+                "fails": 0
+            }
+        }
+    }
+}

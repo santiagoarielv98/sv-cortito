@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { count, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
@@ -38,7 +39,9 @@ async function seedStatsLink() {
     ['2026-12-03T12:00:00Z', 'mobile', 'UY'],
   ];
   for (const [clickedAt, device, country] of clicksToRecord) {
-    await repository.recordClick({ code: statsCode, clickedAt: new Date(clickedAt), device, country });
+    await repository.recordClicks([
+      { eventId: randomUUID(), code: statsCode, clickedAt: new Date(clickedAt), device, country },
+    ]);
   }
 }
 

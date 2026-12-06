@@ -6,6 +6,11 @@ export type DeviceType = (typeof DEVICE_TYPES)[number];
 
 /** Una redirección contada. Sin IP ni User-Agent completo: no identifica al visitante (ADR 0008). */
 export type Click = {
+  /**
+   * UUID que nace con la visita: identifica el clic para registrarlo una sola vez aunque se escriba
+   * dos veces (v4, cola con entrega al menos una vez).
+   */
+  readonly eventId: string;
   readonly code: ShortCode;
   readonly clickedAt: Date;
   readonly device: DeviceType;

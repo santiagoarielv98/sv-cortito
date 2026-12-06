@@ -25,12 +25,19 @@ export function inMemoryLinkRepository(initial: Link[] = []): InMemoryLinkReposi
     findByCode(code) {
       return Promise.resolve(byCode.get(code) ?? null);
     },
-    recordClick(click) {
-      // Como en Postgres (clave ajena): sin enlace no hay ni contador ni fila.
-      const link = byCode.get(click.code);
-      if (link === undefined) return Promise.reject(new Error(`No existe el enlace ${click.code}`));
-      byCode.set(click.code, { ...link, clicks: link.clicks + 1 });
-      clicks.push(click);
+    recordClicks(batch) {
+      // Como en Postgres (clave ajena y transacción): sin enlace no queda nada del lote.
+      const missing = batch.find((click) => !byCode.has(click.code));
+      if (missing !== undefined) return Promise.reject(new Error(`No existe el enlace ${missing.code}`));
+      // Como ON CONFLICT (event_id) DO NOTHING: un evento ya registrado no suma ni deja otra fila.
+      const seen = new Set(clicks.map((click) => click.eventId));
+      for (const click of batch) {
+        const link = byCode.get(click.code);
+        if (link === undefined || seen.has(click.eventId)) continue;
+        seen.add(click.eventId);
+        byCode.set(click.code, { ...link, clicks: link.clicks + 1 });
+        clicks.push(click);
+      }
       return Promise.resolve();
     },
     listRecent(limit) {

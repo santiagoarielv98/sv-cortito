@@ -4,7 +4,7 @@ Acortador de enlaces con analíticas, al estilo de bit.ly. Un acortador a secas 
 objetivo de este es **medir, optimizar y demostrarlo con números**.
 
 > Estado: **v1 publicada** en <https://sv-cortito.onrender.com> (plan gratuito: la primera visita
-> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). **v2** en `main`: bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md)). **v3 terminada en la rama `v3`, pendiente de merge**: prueba de carga con k6, caché opcional en Redis y límite de visitas ([resumen](docs/versiones/v3.md), [roadmap](docs/roadmap.md)).
+> tras un rato sin uso tarda ~1 minuto). Prueba una redirección: [/portfolio](https://sv-cortito.onrender.com/portfolio). En `main`: **v2**, bot de tráfico y panel de analíticas ([resumen](docs/versiones/v2.md)), y **v3**, prueba de carga con k6, caché opcional en Redis y límite de visitas ([resumen](docs/versiones/v3.md)). **v4 terminada en la rama `v4`, pendiente de merge**: clics por eventos con una cola opcional en Redis Streams ([resumen](docs/versiones/v4.md), [roadmap](docs/roadmap.md)).
 
 ## Qué hace
 
@@ -17,12 +17,15 @@ objetivo de este es **medir, optimizar y demostrarlo con números**.
 - **v2**: guarda cada clic con su hora, dispositivo y país (sin IP ni `User-Agent` completo) y
   muestra por enlace un panel de analíticas por país, dispositivo y hora UTC.
 - **v2**: un bot reproducible genera tráfico de prueba con una distribución conocida.
-- **v3** (en la rama `v3`): prueba de carga reproducible de la redirección con k6, sin instalar
+- **v3**: prueba de carga reproducible de la redirección con k6, sin instalar
   nada ([`carga/`](carga/README.md)).
 - **v3**: caché opcional de enlaces en Redis para la redirección; si Redis falla, se lee de
   Postgres.
 - **v3**: límite opcional de visitas por minuto y cliente a la redirección; quien lo supera recibe
   `429` con `Retry-After` y una página en español.
+- **v4** (en la rama `v4`): cola opcional de clics en Redis Streams; la redirección publica el clic
+  y responde, y un consumidor lo escribe en Postgres por lotes sin perderlo ni contarlo dos veces.
+  Si Redis falla, el clic se escribe directo.
 
 ## Arquitectura
 
@@ -30,12 +33,13 @@ Un solo contenedor: la API (Hono sobre Node 24) sirve también el build de la in
 Vite). Por dentro, hexagonal ligera: el dominio no sabe nada de HTTP ni de Postgres.
 
 <p align="center">
-  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL; opcionalmente, la capa de caché implementa el mismo puerto, busca primero en Redis y, si no está, pide el enlace a la capa de base de datos; también opcional, la capa HTTP usa el límite de visitas de la redirección, que cuenta las visitas de cada cliente en Redis.">
+  <img src="docs/diagramas/arquitectura.svg" width="480" alt="Arquitectura: el navegador llega por HTTPS al contenedor con Hono; la capa HTTP usa los casos de uso (application), que usan el dominio; la capa de base de datos implementa el puerto LinkRepository y guarda en PostgreSQL; opcionalmente, la capa de caché implementa el mismo puerto, busca primero en Redis y, si no está, pide el enlace a la capa siguiente; también opcional, la cola de clics implementa el mismo puerto, publica cada clic en un stream de Redis y su consumidor lo escribe con la capa de base de datos; también opcional, la capa HTTP usa el límite de visitas de la redirección, que cuenta las visitas de cada cliente en Redis.">
 </p>
 
-Las flechas continuas indican qué capa usa a cuál (también la de la caché y la del límite a
-Redis); las discontinuas, que la caché y la base de datos implementan el puerto que define
-`application`. Lo que tiene borde discontinuo es opcional.
+Las flechas continuas indican qué capa usa a cuál (también las de la caché, la cola y el límite a
+Redis); las discontinuas, que la caché, la cola y la base de datos implementan el puerto que define
+`application`. Lo que tiene borde discontinuo es opcional. Sin la cola, la caché envuelve directamente a
+la base de datos.
 
 La caché de enlaces en Redis (v3, cache-aside,
 [ADR 0010](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
@@ -44,6 +48,16 @@ redirección; el clic se sigue escribiendo en Postgres. Sin `REDIS_URL` o con
 `LINK_CACHE_TTL_SECONDS=0`, `main.ts` no la crea y todo va directo a Postgres, como en la demo de
 Render. Medida con k6, no se puede afirmar que mejore la redirección
 ([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)).
+
+La cola de clics (v4, Redis Streams,
+[ADR 0012](docs/adr/0012-clics-por-eventos-con-redis-streams.md),
+[nota](docs/aprendizajes/cola-de-clics-al-menos-una-vez.md)) es opcional
+(`CLICK_QUEUE_ENABLED`, activa en `docker compose`, nunca en Render): la redirección publica el clic
+y responde, y un consumidor del mismo proceso lo escribe en Postgres por lotes, al menos una vez y
+sin contarlo dos veces gracias a un id de evento. Si Redis falla, el clic se escribe directo. Medida
+con k6, **baja el p95 de la redirección de ~41 a ~6 ms con 1 000 enlaces y de ~118 a ~7 ms con uno
+solo, pero aplaza las escrituras**: con carga máxima, el contador llegó a ir ~2,5 minutos por detrás
+([informe](docs/aprendizajes/prueba-de-carga-cola-de-clics.md)).
 
 El límite de visitas de la redirección (v3, ventana fija de 60 s,
 [ADR 0011](docs/adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md),
@@ -77,25 +91,32 @@ sequenceDiagram
 - El clic se suma con `UPDATE … SET clicks = clicks + 1`: con visitas simultáneas no se pierde
   ninguno.
 
-## Flujo de un clic (v2)
+## Flujo de un clic (v2, con la cola opcional de la v4)
 
 ```mermaid
 flowchart LR
-    R["GET /x7k<br/>(User-Agent)"] --> U["resolveLink<br/>dispositivo + hora del reloj"]
-    U --> T
+    R["GET /x7k<br/>(User-Agent)"] --> U["resolveLink<br/>id de evento + dispositivo + hora del reloj"]
+    U -- "sin cola, o Redis caído" --> T
+    U -- "con cola (opcional)" --> Q["XADD al stream<br/>click-events (Redis)"]
+    Q --> K["Consumidor en la API<br/>lotes de hasta 100"]
+    K --> T
     subgraph T["Una transacción en PostgreSQL"]
         direction TB
-        C["links.clicks + 1"]
-        F["fila en clicks<br/>hora · dispositivo · país"]
+        F["filas en clicks<br/>ON CONFLICT (event_id) DO NOTHING"]
+        C["links.clicks + insertadas"]
     end
     T --> S["Estadísticas<br/>por país, dispositivo y hora"]
     S --> P["Panel de analíticas"]
 ```
 
-- El contador y la fila de clic se escriben en la misma transacción: o los dos o ninguno, así el
-  total y el desglose cuadran aunque lleguen 100 visitas a la vez
+- El contador y las filas de clic se escriben en la misma transacción: o todo o nada, así el total y
+  el desglose cuadran aunque lleguen 100 visitas a la vez
   ([ADR 0008](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
   [nota](docs/aprendizajes/transaccion-contador-y-fila-de-clic.md)).
+- Cada clic lleva un id de evento que nace en la visita: si la cola entrega un evento dos veces, el
+  índice único de `event_id` lo cuenta una. Con la cola, la redirección responde sin esperar a
+  Postgres y las cifras del panel pueden ir por detrás de las visitas
+  ([ADR 0012](docs/adr/0012-clics-por-eventos-con-redis-streams.md)).
 - El dispositivo (`desktop`, `mobile`, `tablet`, `other`) se deduce del `User-Agent`; no se guarda
   ni la IP ni el `User-Agent` completo. El país de las visitas reales queda como desconocido.
 - `GET /api/links/{code}/stats` lee el contador y las tres agregaciones en una sola transacción
@@ -181,13 +202,13 @@ semilla o vacía la base de datos con `docker compose down -v`.
 
 ## Cómo sabremos que funciona
 
-| Comprobación            | Comando                                     | Qué demuestra                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 165 tests unitarios     | `pnpm check` (+ tipos, lint, formato)       | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija; 429 con `Retry-After` sin contar el clic y `/health`, `/docs` y `/api` sin 429; límite sin Redis = la API no arranca                                    |
-| 36 tests de integración | `pnpm test:integration`                     | Contra Postgres y Redis reales: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic, también con caché; `byHour` igual con otra zona horaria; estadísticas = resumen del bot; enlace caducado en caché → 410 a su hora; Redis caído o colgado → 302 sin esperar; límite con reloj fijo: la visita N+1 se rechaza con los segundos correctos |
-| Prueba de carga         | k6 en compose ([`carga/`](carga/README.md)) | p95 y peticiones por segundo de la redirección sin caché y con caché ([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md)); con el límite a 100, 150 visitas desde una IP → 100 × 302 y 50 × 429. No corre en el CI                                                                                                                                                                             |
-| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`)   | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                                                                                                                                                                                 |
-| CI                      | GitHub Actions                              | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                                                                                                                                                                                    |
+| Comprobación            | Comando                                     | Qué demuestra                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 197 tests unitarios     | `pnpm check` (+ tipos, lint, formato)       | Reglas del dominio, casos de uso y contrato HTTP con los casos límite: alias repetido (409), enlace caducado (410), URL inválida (400), sin clave (401); clasificador de dispositivo con 18 `User-Agent` reales; piezas del bot con semilla fija; 429 con `Retry-After` sin contar el clic y `/health`, `/docs` y `/api` sin 429; límite sin Redis = la API no arranca                                                                                                                                                                            |
+| 65 tests de integración | `pnpm test:integration`                     | Contra Postgres y Redis reales: 10 altas simultáneas del mismo alias → gana una; 100 redirecciones simultáneas → contador 100 y 100 filas de clic, también con caché y con la cola; un evento entregado dos veces o reclamado tras una caída cuenta una vez; con Postgres caído los clics esperan en la cola; `byHour` igual con otra zona horaria; estadísticas = resumen del bot; enlace caducado en caché → 410 a su hora; Redis caído o colgado → 302 sin esperar; límite con reloj fijo: la visita N+1 se rechaza con los segundos correctos |
+| Prueba de carga         | k6 en compose ([`carga/`](carga/README.md)) | p95 y peticiones por segundo de la redirección sin caché y con caché ([informe](docs/aprendizajes/prueba-de-carga-y-percentiles.md)) y sin cola y con cola ([informe v4](docs/aprendizajes/prueba-de-carga-cola-de-clics.md)); con el límite a 100, 150 visitas desde una IP → 100 × 302 y 50 × 429; bot HTTP: 100 000 visitas con Redis parado a mitad → 100 000 contadas. No corre en el CI                                                                                                                                                     |
+| 12 tests E2E            | `pnpm test:e2e` (con `docker compose up`)   | Flujo completo en el navegador, panel de analíticas con números conocidos y accesibilidad WCAG AA (axe) en claro y oscuro                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| CI                      | GitHub Actions                              | Todo lo anterior en cada PR, contra la imagen de Docker que se publica                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## Despliegue
 
@@ -217,7 +238,8 @@ En [`docs/adr/`](docs/adr/): [stack](docs/adr/0001-hono-react-postgres-en-monore
 [tabla de clics](docs/adr/0008-tabla-de-clics-junto-al-contador.md),
 [bot de tráfico](docs/adr/0009-bot-de-trafico-en-proceso-con-reloj-simulado.md),
 [caché en Redis](docs/adr/0010-cache-de-enlaces-en-redis-con-cache-aside.md),
-[límite de visitas](docs/adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md). Explicaciones
+[límite de visitas](docs/adr/0011-rate-limiting-de-la-redireccion-con-ventana-fija-en-redis.md),
+[cola de clics](docs/adr/0012-clics-por-eventos-con-redis-streams.md). Explicaciones
 de cada concepto en [`docs/aprendizajes/`](docs/aprendizajes/); resumen de cada versión en
 [`docs/versiones/`](docs/versiones/).
 

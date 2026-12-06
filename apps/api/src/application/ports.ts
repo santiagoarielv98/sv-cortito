@@ -21,8 +21,17 @@ export type LinkRepository = {
    * redirección no lo usa; el listado y las estadísticas leen el contador por otros métodos.
    */
   findByCode(code: ShortCode): Promise<Link | null>;
-  /** Suma uno al contador del enlace y guarda la fila del clic: o las dos cosas o ninguna. */
-  recordClick(click: Click): Promise<void>;
+  /**
+   * Registra un lote de clics en una transacción: guarda la fila de cada clic y suma al contador de
+   * cada enlace los que se guardaron de verdad. Idempotente por `eventId`: un evento ya registrado
+   * (en otra llamada o repetido en el lote) no suma ni deja otra fila. Si falla un clic, no queda
+   * nada del lote. Un lote vacío no hace nada.
+   *
+   * Con la cola de clics (v4), la versión decorada puede volver antes de que el clic esté guardado:
+   * lo publica en Redis y un consumidor lo escribe después, así que el contador y las estadísticas
+   * pueden ir unos instantes por detrás de las visitas.
+   */
+  recordClicks(clicks: readonly Click[]): Promise<void>;
   listRecent(limit: number): Promise<Link[]>;
   /** Contador y recuentos leídos en la misma foto, para que cuadren. `null` si el enlace no existe. */
   countClicks(code: ShortCode): Promise<ClickCounts | null>;
@@ -30,3 +39,5 @@ export type LinkRepository = {
 
 export type Clock = () => Date;
 export type CodeGenerator = () => ShortCode;
+/** Un UUID nuevo por llamada (`crypto.randomUUID` en producción). */
+export type EventIdGenerator = () => string;

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 632" width="512" height="632" role="img" aria-labelledby="titulo desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 512 708" width="512" height="708" role="img" aria-labelledby="titulo desc">
   <title id="titulo">Arquitectura de sv-cortito</title>
-  <desc id="desc">El navegador llega por HTTPS a un único contenedor con la API en Hono. Dentro, la capa HTTP usa los casos de uso, que usan el dominio. La capa de base de datos implementa el puerto LinkRepository de los casos de uso y guarda los datos en PostgreSQL. Opcionalmente, la capa de caché implementa el mismo puerto, busca primero el enlace en Redis y, si no está, lo pide a la capa de base de datos. También opcional, la capa HTTP usa el límite de visitas de la redirección, que cuenta las visitas de cada cliente en Redis.</desc>
+  <desc id="desc">El navegador llega por HTTPS a un único contenedor con la API en Hono. Dentro, la capa HTTP usa los casos de uso, que usan el dominio. La capa de base de datos implementa el puerto LinkRepository de los casos de uso y guarda los datos en PostgreSQL. Opcionalmente, la capa de caché implementa el mismo puerto, busca primero el enlace en Redis y, si no está, se lo pide a la capa siguiente. También opcional, la cola de clics implementa el mismo puerto: publica cada clic en un stream de Redis y un consumidor del mismo proceso lo lee y lo escribe con la capa de base de datos; si Redis falla, escribe el clic directamente. También opcional, la capa HTTP usa el límite de visitas de la redirección, que cuenta las visitas de cada cliente en Redis.</desc>
   <!--
     Versión independiente del diagrama del portfolio (santiagoarielv/src/components/diagramas/ArquitecturaCortito.astro).
     Los colores son los tokens del portfolio escritos a mano: una imagen no puede leer variables CSS de la página.
@@ -40,7 +40,7 @@
     </marker>
   </defs>
 
-  <rect x="-16" y="-16" width="512" height="632" rx="20" class="fondo"/>
+  <rect x="-16" y="-16" width="512" height="708" rx="20" class="fondo"/>
 
   <!-- Navegador -->
   <rect x="262" y="8" width="180" height="44" rx="22" class="caja"/>
@@ -49,14 +49,14 @@
   <text x="364" y="82" class="etiqueta">HTTPS</text>
 
   <!-- Contenedor -->
-  <rect x="8" y="108" width="464" height="388" rx="18" class="contenedor"/>
+  <rect x="8" y="108" width="464" height="464" rx="18" class="contenedor"/>
   <text x="28" y="134" class="etiqueta">Contenedor · Hono en Node 24</text>
 
   <!-- infrastructure/rate-limit: opcional (ADR 0011); lo usa la redirección y cuenta en Redis -->
   <rect x="28" y="148" width="204" height="72" rx="12" class="caja opcional"/>
   <text x="130" y="176" class="titulo codigo pequeno">infrastructure/rate-limit</text>
   <text x="130" y="202" class="sub">ventana fija · opcional</text>
-  <polyline points="28,184 16,184 16,556 53,556" class="linea" marker-end="url(#flecha)"/>
+  <polyline points="28,184 16,184 16,630 53,630" class="linea" marker-end="url(#flecha)"/>
 
   <!-- infrastructure/http -->
   <rect x="252" y="148" width="200" height="72" rx="12" class="caja"/>
@@ -77,28 +77,36 @@
   <text x="240" y="369" class="titulo codigo en-dominio">domain</text>
   <text x="240" y="393" class="sub en-dominio">ShortCode · Link · Result</text>
 
-  <!-- infrastructure/cache: decorador opcional del puerto (ADR 0010); envuelve a database -->
-  <rect x="28" y="420" width="194" height="60" rx="12" class="caja opcional"/>
-  <text x="125" y="445" class="titulo codigo pequeno">infrastructure/cache</text>
-  <text x="125" y="469" class="sub">cache-aside · opcional</text>
+  <!-- infrastructure/cache: decorador opcional del puerto (ADR 0010); envuelve a la cola o a database -->
+  <rect x="28" y="420" width="186" height="60" rx="12" class="caja opcional"/>
+  <text x="121" y="445" class="titulo codigo pequeno">infrastructure/cache</text>
+  <text x="121" y="469" class="sub">cache-aside · opcional</text>
   <line x1="60" y1="420" x2="60" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
-  <line x1="222" y1="450" x2="252" y2="450" class="linea" marker-end="url(#flecha)"/>
+  <line x1="214" y1="450" x2="236" y2="450" class="linea" marker-end="url(#flecha)"/>
 
-  <!-- infrastructure/database implementa el puerto de application -->
-  <rect x="254" y="420" width="198" height="60" rx="12" class="caja"/>
-  <text x="353" y="445" class="titulo codigo pequeno">infrastructure/database</text>
-  <text x="353" y="469" class="sub">LinkRepository · Drizzle</text>
-  <line x1="420" y1="420" x2="420" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
+  <!-- infrastructure/click-queue: decorador opcional del puerto (ADR 0012); publica en Redis, su consumidor escribe con database -->
+  <rect x="238" y="420" width="214" height="60" rx="12" class="caja opcional"/>
+  <text x="345" y="445" class="titulo codigo pequeno">infrastructure/click-queue</text>
+  <text x="345" y="469" class="sub">cola + consumidor · opcional</text>
+  <line x1="430" y1="420" x2="430" y2="321" class="linea discontinua" marker-end="url(#flecha)"/>
+  <line x1="357" y1="480" x2="357" y2="494" class="linea" marker-end="url(#flecha)"/>
 
-  <!-- Redis, opcional: la caja lo marca; las flechas son continuas porque la caché y el límite lo usan -->
-  <line x1="125" y1="480" x2="125" y2="526" class="linea" marker-end="url(#flecha)"/>
-  <path d="M55,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja opcional"/>
-  <ellipse cx="125" cy="536" rx="70" ry="12" class="caja opcional"/>
-  <text x="125" y="572" class="titulo">Redis</text>
+  <!-- infrastructure/database implementa el puerto de application (la flecha rodea la cola por la derecha) -->
+  <rect x="262" y="496" width="190" height="60" rx="12" class="caja"/>
+  <text x="357" y="521" class="titulo codigo pequeno">infrastructure/database</text>
+  <text x="357" y="545" class="sub">LinkRepository · Drizzle</text>
+  <polyline points="452,526 464,526 464,290 455,290" class="linea discontinua" marker-end="url(#flecha)"/>
+
+  <!-- Redis, opcional: la caja lo marca; las flechas son continuas porque la caché, la cola y el límite lo usan -->
+  <line x1="121" y1="480" x2="121" y2="600" class="linea" marker-end="url(#flecha)"/>
+  <polyline points="248,480 248,630 197,630" class="linea" marker-end="url(#flecha)"/>
+  <path d="M55,610 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja opcional"/>
+  <ellipse cx="125" cy="610" rx="70" ry="12" class="caja opcional"/>
+  <text x="125" y="646" class="titulo">Redis</text>
 
   <!-- PostgreSQL -->
-  <line x1="353" y1="480" x2="353" y2="526" class="linea" marker-end="url(#flecha)"/>
-  <path d="M283,536 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja"/>
-  <ellipse cx="353" cy="536" rx="70" ry="12" class="caja"/>
-  <text x="353" y="572" class="titulo">PostgreSQL</text>
+  <line x1="357" y1="556" x2="357" y2="600" class="linea" marker-end="url(#flecha)"/>
+  <path d="M287,610 a70,12 0 0,0 140,0 v40 a70,12 0 0,1 -140,0 z" class="caja"/>
+  <ellipse cx="357" cy="610" rx="70" ry="12" class="caja"/>
+  <text x="357" y="646" class="titulo">PostgreSQL</text>
 </svg>

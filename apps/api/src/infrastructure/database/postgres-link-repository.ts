@@ -19,6 +19,12 @@ function toLink(row: LinkRow): Link {
   };
 }
 
+/** Orden por código de carácter, igual en cualquier entorno (`localeCompare` depende del idioma). */
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 export function postgresLinkRepository(db: NodePgDatabase): LinkRepository {
   return {
     async insert(link) {
@@ -44,20 +50,37 @@ export function postgresLinkRepository(db: NodePgDatabase): LinkRepository {
       return row ? toLink(row) : null;
     },
 
-    async recordClick(click) {
-      // ADR 0008: contador y fila en la misma transacción; si falla una sentencia, no queda ninguna.
-      await db.transaction(async (tx) => {
-        // ADR 0003: la suma la hace Postgres en una sola sentencia; leer, sumar y escribir perdería clics.
-        await tx
-          .update(links)
-          .set({ clicks: sql`${links.clicks} + 1` })
-          .where(eq(links.code, click.code));
-        await tx.insert(clicks).values({
+    async recordClicks(batch) {
+      if (batch.length === 0) return;
+      // Orden fijo de filas y de enlaces: dos lotes con los mismos eventos o enlaces en distinto orden
+      // toman los bloqueos en el mismo orden y no pueden interbloquearse.
+      const rows = batch
+        .map((click) => ({
+          eventId: click.eventId,
           linkCode: click.code,
           clickedAt: click.clickedAt,
           device: click.device,
           country: click.country,
-        });
+        }))
+        .toSorted((a, b) => compareText(a.eventId, b.eventId));
+      // ADR 0008: contador y filas en la misma transacción; si falla una sentencia, no queda nada.
+      await db.transaction(async (tx) => {
+        // ON CONFLICT DO NOTHING: un evento ya registrado (o repetido en el lote) no deja otra fila, y
+        // RETURNING solo devuelve las insertadas de verdad: son las que suman.
+        const inserted = await tx
+          .insert(clicks)
+          .values(rows)
+          .onConflictDoNothing({ target: clicks.eventId })
+          .returning({ linkCode: clicks.linkCode });
+        const perLink = new Map<string, number>();
+        for (const { linkCode } of inserted) perLink.set(linkCode, (perLink.get(linkCode) ?? 0) + 1);
+        for (const [code, added] of [...perLink].toSorted(([a], [b]) => compareText(a, b))) {
+          // ADR 0003: la suma la hace Postgres en una sola sentencia; leer, sumar y escribir perdería clics.
+          await tx
+            .update(links)
+            .set({ clicks: sql`${links.clicks} + ${added}` })
+            .where(eq(links.code, code));
+        }
       });
     },
 

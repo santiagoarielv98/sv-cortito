@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { pino } from 'pino';
 import { createLinkUseCase } from '../application/create-link.ts';
 import { getLinkStatsUseCase } from '../application/get-link-stats.ts';
@@ -34,7 +35,7 @@ export function buildTestApp({
   return createApp({
     isDatabaseReachable: isDatabaseReachable ?? (() => Promise.resolve(true)),
     createLink: createLinkUseCase({ links, clock: now, generateCode, ownHost: TEST_BASE_URL.host }),
-    resolveLink: resolveLinkUseCase({ links, clock: now }),
+    resolveLink: resolveLinkUseCase({ links, clock: now, generateEventId: randomUUID }),
     listLinks: listLinksUseCase({ links }),
     getLinkStats: getLinkStatsUseCase({ links }),
     publicBaseUrl: TEST_BASE_URL,

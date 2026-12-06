@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { asc } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Click } from '../../domain/click.ts';
 import type { Link } from '../../domain/link.ts';
 import type { ShortCode } from '../../domain/short-code.ts';
 import { connectTestDatabase } from '../../test-support/database.ts';
@@ -18,6 +21,25 @@ function aLink(code: string, overrides: Partial<Link> = {}): Link {
     ...overrides,
   };
 }
+
+function aClick(code: string, overrides: Partial<Click> = {}): Click {
+  return {
+    eventId: randomUUID(),
+    code: code as ShortCode,
+    clickedAt: new Date('2026-12-02T08:30:00.000Z'),
+    device: 'desktop',
+    country: null,
+    ...overrides,
+  };
+}
+
+const clickRow = {
+  eventId: clicks.eventId,
+  linkCode: clicks.linkCode,
+  clickedAt: clicks.clickedAt,
+  device: clicks.device,
+  country: clicks.country,
+};
 
 beforeEach(truncate);
 afterAll(() => pool.end());
@@ -55,36 +77,105 @@ describe('postgresLinkRepository', () => {
     expect(results.filter((result) => !result.ok)).toHaveLength(9);
   });
 
-  it('registra el clic: suma el contador y guarda la fila con hora, dispositivo y país', async () => {
-    const link = aLink('visitado');
-    await repository.insert(link);
-    const clickedAt = new Date('2026-12-02T08:30:00.000Z');
+  it('registra el clic: suma el contador y guarda la fila con id de evento, hora, dispositivo y país', async () => {
+    await repository.insert(aLink('visitado'));
+    const click = aClick('visitado', { device: 'tablet', country: 'AR' });
 
-    await repository.recordClick({ code: link.code, clickedAt, device: 'tablet', country: 'AR' });
+    await repository.recordClicks([click]);
 
-    expect((await repository.findByCode(link.code))?.clicks).toBe(1);
-    const row = {
-      linkCode: clicks.linkCode,
-      clickedAt: clicks.clickedAt,
-      device: clicks.device,
-      country: clicks.country,
-    };
-    expect(await db.select(row).from(clicks)).toEqual([
-      { linkCode: 'visitado', clickedAt, device: 'tablet', country: 'AR' },
+    expect((await repository.findByCode(click.code))?.clicks).toBe(1);
+    expect(await db.select(clickRow).from(clicks)).toEqual([
+      {
+        eventId: click.eventId,
+        linkCode: 'visitado',
+        clickedAt: click.clickedAt,
+        device: 'tablet',
+        country: 'AR',
+      },
     ]);
   });
 
-  it('si la fila del clic no se puede guardar, el contador no cambia', async () => {
-    const link = aLink('atomico');
-    await repository.insert(link);
+  it('el mismo evento escrito dos veces, en el mismo lote o en otra llamada, suma 1 y deja 1 fila', async () => {
+    await repository.insert(aLink('repetido'));
+    const click = aClick('repetido');
+
+    await repository.recordClicks([click, click]);
+    await repository.recordClicks([click]);
+
+    expect((await repository.findByCode(click.code))?.clicks).toBe(1);
+    expect(await db.select({ eventId: clicks.eventId }).from(clicks)).toEqual([{ eventId: click.eventId }]);
+  });
+
+  it('un lote con clics de varios enlaces suma a cada contador lo suyo y guarda cada fila', async () => {
+    await repository.insert(aLink('primero', { clicks: 5 }));
+    await repository.insert(aLink('segundo'));
+    const batch = [
+      aClick('segundo', { device: 'mobile', country: 'UY', clickedAt: new Date('2026-12-02T01:00:00.000Z') }),
+      aClick('primero', {
+        device: 'desktop',
+        country: null,
+        clickedAt: new Date('2026-12-02T02:00:00.000Z'),
+      }),
+      aClick('segundo', { device: 'tablet', country: 'ES', clickedAt: new Date('2026-12-02T03:00:00.000Z') }),
+    ];
+
+    await repository.recordClicks(batch);
+
+    expect((await repository.findByCode('primero' as ShortCode))?.clicks).toBe(6);
+    expect((await repository.findByCode('segundo' as ShortCode))?.clicks).toBe(2);
+    expect(await db.select(clickRow).from(clicks).orderBy(asc(clicks.clickedAt))).toEqual(
+      batch.map((click) => ({
+        eventId: click.eventId,
+        linkCode: click.code,
+        clickedAt: click.clickedAt,
+        device: click.device,
+        country: click.country,
+      })),
+    );
+  });
+
+  it('si una fila del lote no se puede guardar, no queda nada del lote', async () => {
+    await repository.insert(aLink('atomico'));
+    await repository.insert(aLink('vecino1'));
 
     // char(2): un país de tres letras hace fallar el INSERT dentro de la transacción.
     await expect(
-      repository.recordClick({ code: link.code, clickedAt: new Date(), device: 'desktop', country: 'ARG' }),
+      repository.recordClicks([aClick('vecino1'), aClick('atomico', { country: 'ARG' }), aClick('atomico')]),
     ).rejects.toThrow();
 
-    expect((await repository.findByCode(link.code))?.clicks).toBe(0);
+    expect((await repository.findByCode('atomico' as ShortCode))?.clicks).toBe(0);
+    expect((await repository.findByCode('vecino1' as ShortCode))?.clicks).toBe(0);
     expect(await db.select().from(clicks)).toEqual([]);
+  });
+
+  it('un lote vacío no hace nada', async () => {
+    await repository.insert(aLink('quieto1'));
+
+    await repository.recordClicks([]);
+
+    expect((await repository.findByCode('quieto1' as ShortCode))?.clicks).toBe(0);
+    expect(await db.select().from(clicks)).toEqual([]);
+  });
+
+  it('100 lotes simultáneos de un clic del mismo enlace dan contador 100 y 100 filas', async () => {
+    await repository.insert(aLink('popular'));
+
+    await Promise.all(Array.from({ length: 100 }, () => repository.recordClicks([aClick('popular')])));
+
+    expect((await repository.findByCode('popular' as ShortCode))?.clicks).toBe(100);
+    expect(await db.select({ eventId: clicks.eventId }).from(clicks)).toHaveLength(100);
+  });
+
+  it('dos lotes simultáneos con los mismos eventos en distinto orden no se bloquean ni duplican', async () => {
+    await repository.insert(aLink('cruce01'));
+    await repository.insert(aLink('cruce02'));
+    const batch = Array.from({ length: 20 }, (_, i) => aClick(i % 2 === 0 ? 'cruce01' : 'cruce02'));
+
+    await Promise.all([repository.recordClicks(batch), repository.recordClicks(batch.toReversed())]);
+
+    expect((await repository.findByCode('cruce01' as ShortCode))?.clicks).toBe(10);
+    expect((await repository.findByCode('cruce02' as ShortCode))?.clicks).toBe(10);
+    expect(await db.select({ eventId: clicks.eventId }).from(clicks)).toHaveLength(20);
   });
 
   it('cuenta los clics de un enlace por país, dispositivo y hora UTC, junto al contador', async () => {
@@ -93,7 +184,7 @@ describe('postgresLinkRepository', () => {
     await repository.insert(link);
     await repository.insert(other);
     const click = (code: ShortCode, at: string, device: 'desktop' | 'mobile', country: string | null) =>
-      repository.recordClick({ code, clickedAt: new Date(at), device, country });
+      repository.recordClicks([aClick(code, { clickedAt: new Date(at), device, country })]);
     await click(link.code, '2026-12-01T00:10:00Z', 'mobile', 'AR');
     await click(link.code, '2026-12-01T00:50:00Z', 'mobile', null);
     await click(link.code, '2026-12-02T23:30:00Z', 'desktop', 'AR');
