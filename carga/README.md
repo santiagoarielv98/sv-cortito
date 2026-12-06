@@ -32,7 +32,20 @@ docker compose --env-file carga/con-cache.env up --build --detach --wait
 
 Sin `--env-file`, compose activa el límite de visitas (`RATE_LIMIT_PER_MINUTE`, 600 por minuto y
 cliente): k6 hace miles de visitas desde una sola IP, recibiría 429 y la ejecución no sería
-válida. Los tres ficheros de esta carpeta fijan el límite explícitamente.
+válida. También activa la cola de clics (`CLICK_QUEUE_ENABLED=true`, ADR 0012). Todos los ficheros
+`.env` de esta carpeta fijan el límite y la cola explícitamente:
+
+| Fichero         | Caché (`LINK_CACHE_TTL_SECONDS`) | Límite (`RATE_LIMIT_PER_MINUTE`) | Cola (`CLICK_QUEUE_ENABLED`) | Para qué                                    |
+| --------------- | -------------------------------- | -------------------------------- | ---------------------------- | ------------------------------------------- |
+| `sin-cache.env` | `0`                              | `0`                              | `false`                      | v3: sin caché                               |
+| `con-cache.env` | `300`                            | `0`                              | `false`                      | v3: con caché (línea base); bot síncrono    |
+| `limite.env`    | `300`                            | `100`                            | `false`                      | v3: provocar el 429                         |
+| `sin-cola.env`  | `300`                            | `0`                              | `false`                      | v4: escritura síncrona de los clics         |
+| `con-cola.env`  | `300`                            | `0`                              | `true`                       | v4: clics por la cola; bot HTTP con la cola |
+
+`sin-cola.env` y `con-cola.env` solo se diferencian en la cola: son la pareja que compara la v4.
+`sin-cola.env` fija lo mismo que `con-cache.env`; se separan para que cada informe nombre su propia
+configuración.
 
 Cada patrón, guardando el resumen en `resultados/` (cambia el nombre en cada ejecución):
 
@@ -56,10 +69,11 @@ como tu usuario.
 
 `sin-cache.env` (`LINK_CACHE_TTL_SECONDS=0`) y `con-cache.env` (`LINK_CACHE_TTL_SECONDS=300`)
 eligen la configuración sin editar `compose.yaml`; los dos ponen `RATE_LIMIT_PER_MINUTE=0`, y
-los tres ficheros, `CLICK_QUEUE_ENABLED=false` (escritura síncrona de los clics, como en la v3).
-`--env-file` sustituye al `.env` de la raíz para la interpolación de `compose.yaml`, y las únicas
-variables que interpola son `LINK_CACHE_TTL_SECONDS`, `RATE_LIMIT_PER_MINUTE` y
-`CLICK_QUEUE_ENABLED`: por eso solo cambian el TTL, el límite y la cola.
+los tres ficheros de la v3, `CLICK_QUEUE_ENABLED=false` (escritura síncrona de los clics, como en
+la v3; sin esa línea, compose activaría la cola y ya no reproducirían la v3). `--env-file`
+sustituye al `.env` de la raíz para la interpolación de `compose.yaml`, y las únicas variables que
+interpola son `LINK_CACHE_TTL_SECONDS`, `RATE_LIMIT_PER_MINUTE` y `CLICK_QUEUE_ENABLED`: por eso
+solo cambian el TTL, el límite y la cola.
 
 ```
 docker compose --env-file carga/sin-cache.env up --build --detach --wait
@@ -102,11 +116,11 @@ docker compose --env-file carga/limite.env up --build --detach --wait
 docker compose --profile carga run --rm --no-deps k6 run --summary-export resultados/limite-1.json limite.js
 ```
 
-Las variables de la shell tienen prioridad sobre `--env-file`: si tienes `RATE_LIMIT_PER_MINUTE` o
-`LINK_CACHE_TTL_SECONDS` exportadas, ganan ellas. Antes de levantar cualquier configuración,
-comprueba que el límite y el TTL son los esperados con
-`docker compose --env-file carga/<fichero>.env config api` (mira `RATE_LIMIT_PER_MINUTE` y
-`LINK_CACHE_TTL_SECONDS` en `environment`).
+Las variables de la shell tienen prioridad sobre `--env-file`: si tienes `RATE_LIMIT_PER_MINUTE`,
+`LINK_CACHE_TTL_SECONDS` o `CLICK_QUEUE_ENABLED` exportadas, ganan ellas. Antes de levantar
+cualquier configuración, comprueba que el límite, el TTL y la cola son los esperados con
+`docker compose --env-file carga/<fichero>.env config api` (mira `RATE_LIMIT_PER_MINUTE`,
+`LINK_CACHE_TTL_SECONDS` y `CLICK_QUEUE_ENABLED` en `environment`).
 
 Cómo leer el resultado (en la salida de k6 o en el JSON):
 
@@ -160,11 +174,19 @@ configuración elige el modo de escritura de los clics:
 | Modo                   | Fichero         | Qué fija                                                                                   |
 | ---------------------- | --------------- | ------------------------------------------------------------------------------------------ |
 | Síncrono (sin cola)    | `con-cache.env` | Caché a 300 s, límite a 0 y `CLICK_QUEUE_ENABLED=false` explícito: la redirección escribe. |
-| Con la cola de eventos | Lo crea #31     | La misma configuración con la cola activa.                                                 |
+| Con la cola de eventos | `con-cola.env`  | La misma configuración con `CLICK_QUEUE_ENABLED=true`: la redirección publica el clic.     |
 
 ```
 docker compose --env-file carga/con-cache.env up --build --detach --wait
 docker compose --profile carga run --rm --no-deps k6 run --summary-export resultados/clics-sincrono-1.json clics.js
+```
+
+Con la cola, además, el stream debe quedar vacío al acabar (ningún clic pendiente):
+
+```
+docker compose --env-file carga/con-cola.env up --build --detach --wait
+docker compose --profile carga run --rm --no-deps k6 run --summary-export resultados/clics-cola-1.json clics.js
+docker compose exec redis redis-cli xlen click-events
 ```
 
 Umbrales (la ejecución es válida solo si se cumplen todos; si no, k6 termina con código 99):
