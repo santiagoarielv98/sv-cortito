@@ -92,6 +92,8 @@ async function newConsumer(
     consumerName: `test-${randomUUID()}`,
     retryDelayMs: 50,
     maxRetryDelayMs: 200,
+    claimIdleMs: 100,
+    claimIntervalMs: 50,
   });
   cleanups.push(async () => {
     await consumer.stop();
@@ -396,6 +398,49 @@ describe('consumidor con Postgres caído', () => {
       'la segunda racha de fallos',
     );
     expect(warnings).toHaveLength(2);
+  });
+
+  it('si la API se reinicia con Postgres caído, el nuevo arranque (otro nombre) reclama los pendientes y cuenta una vez', async () => {
+    const code = await insertLink('reinicio');
+    const postgres = flakyPostgres();
+    const previous = await newConsumer({ links: postgres.links });
+    await queued().recordClicks([aClick(code), aClick(code)]);
+    await expect(previous.consumer.processBatch()).rejects.toThrow(/Failed query/);
+    await previous.consumer.stop();
+    // Leídos por el arranque anterior y sin confirmar: `>` ya no los entrega a nadie.
+    expect(await pendingCount()).toBe(2);
+
+    const { consumer } = await newConsumer();
+    consumer.start();
+
+    await waitUntil(async () => (await redis.xLen(stream)) === 0, 'la cola vacía');
+    expect(await counter(code)).toBe(2);
+    expect(await rowCount(code)).toBe(2);
+    expect(await pendingCount()).toBe(0);
+  });
+
+  it('si escribe el lote y falla antes de confirmar, otro consumidor lo reclama y cada clic cuenta una vez', async () => {
+    const code = await insertLink('dosveces');
+    const writesThenFails: LinkRepository = {
+      ...postgresLinks,
+      async recordClicks(batch) {
+        await postgresLinks.recordClicks(batch);
+        throw new Error('the process died before XACK');
+      },
+    };
+    const crashed = await newConsumer({ links: writesThenFails });
+    await queued().recordClicks([aClick(code), aClick(code), aClick(code)]);
+    await expect(crashed.consumer.processBatch()).rejects.toThrow(/before XACK/);
+    await crashed.consumer.stop();
+    expect(await counter(code)).toBe(3);
+
+    const { consumer } = await newConsumer();
+    consumer.start();
+
+    await waitUntil(async () => (await redis.xLen(stream)) === 0, 'la cola vacía');
+    expect(await counter(code)).toBe(3);
+    expect(await rowCount(code)).toBe(3);
+    expect(await pendingCount()).toBe(0);
   });
 });
 

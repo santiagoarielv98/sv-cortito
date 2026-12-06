@@ -24,6 +24,10 @@ type Dependencies = {
   /** Pausa del bucle tras el primer error; se dobla con cada fallo seguido hasta `maxRetryDelayMs`. */
   retryDelayMs?: number;
   maxRetryDelayMs?: number;
+  /** Cuánto tiempo sin confirmar tiene que llevar una entrada pendiente para reclamarla. */
+  claimIdleMs?: number;
+  /** Cada cuánto se buscan pendientes que reclamar (también al arrancar). */
+  claimIntervalMs?: number;
 };
 
 export type ClickQueueConsumer = {
@@ -36,13 +40,12 @@ export type ClickQueueConsumer = {
 };
 
 // Respuesta de XREADGROUP (RESP2): un elemento por stream, o null si no había nada.
-const readReplySchema = z
-  .array(
-    z.object({
-      messages: z.array(z.object({ id: z.string(), message: z.record(z.string(), z.string()) })),
-    }),
-  )
-  .nullable();
+const streamEntrySchema = z.object({ id: z.string(), message: z.record(z.string(), z.string()) });
+
+const readReplySchema = z.array(z.object({ messages: z.array(streamEntrySchema) })).nullable();
+
+// Respuesta de XAUTOCLAIM: el cursor para seguir (`0-0`: se acabó la lista) y las entradas reclamadas.
+const claimReplySchema = z.object({ nextId: z.string(), messages: z.array(streamEntrySchema.nullable()) });
 
 type StreamEntry = { id: string; message: unknown };
 
@@ -83,6 +86,8 @@ export function clickQueueConsumer({
   blockMs = 1000,
   retryDelayMs = 1000,
   maxRetryDelayMs = 30_000,
+  claimIdleMs = 30_000,
+  claimIntervalMs = 30_000,
 }: Dependencies): ClickQueueConsumer {
   let isGroupReady = false;
 
@@ -100,32 +105,60 @@ export function clickQueueConsumer({
 
   /** `0`: los pendientes de este consumidor (leídos y sin confirmar). `>`: los que nadie ha leído. */
   async function read(id: '0' | '>', block: number | undefined): Promise<StreamEntry[]> {
-    let reply: unknown;
-    try {
-      // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre.
-      reply = await redis.xReadGroup(
-        group,
-        consumerName,
-        { key: stream, id },
-        block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
+    // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre.
+    const reply = await redis.xReadGroup(
+      group,
+      consumerName,
+      { key: stream, id },
+      block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
+    );
+    return readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
+  }
+
+  /**
+   * Se queda las entradas pendientes de otro consumidor (o de un arranque anterior de esta API, que
+   * tenía otro nombre) sin confirmar desde hace `claimIdleMs`, y las escribe. Recorre la lista de
+   * pendientes por tramos, con el cursor que devuelve Redis, hasta `0-0`.
+   */
+  async function claimStale(): Promise<number> {
+    let cursor = '0-0';
+    let claimed = 0;
+    do {
+      const reply = claimReplySchema.parse(
+        await redis.xAutoClaim(stream, group, consumerName, claimIdleMs, cursor, { COUNT: batchSize }),
       );
+      cursor = reply.nextId;
+      // null: una entrada borrada del stream que seguía pendiente; Redis ya la quita de la lista.
+      const entries = reply.messages.filter((entry) => entry !== null);
+      if (entries.length > 0) await record(entries);
+      claimed += entries.length;
+    } while (cursor !== '0-0');
+    return claimed;
+  }
+
+  // Al arrancar se reclama ya; después, cada `claimIntervalMs`. Reloj monótono: un cambio de hora del
+  // sistema no adelanta ni retrasa la siguiente reclamación.
+  let nextClaimAt = 0;
+
+  async function readAndRecord(block: number | undefined): Promise<number> {
+    try {
+      await ensureGroup();
+      let claimed = 0;
+      if (performance.now() >= nextClaimAt) {
+        claimed = await claimStale();
+        nextClaimAt = performance.now() + claimIntervalMs;
+      }
+      // Los pendientes propios primero: lo leído en una vuelta que falló (Postgres caído) sigue
+      // asignado a este consumidor y `>` no lo vuelve a entregar.
+      let entries = await read('0', undefined);
+      if (entries.length === 0 && claimed === 0) entries = await read('>', block);
+      if (entries.length > 0) await record(entries);
+      return claimed + entries.length;
     } catch (error) {
       // NOGROUP: el stream o el grupo desaparecieron (un FLUSHDB, por ejemplo); se vuelve a crear.
       if (errorMessage(error).startsWith('NOGROUP')) isGroupReady = false;
       throw error;
     }
-    return readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
-  }
-
-  async function readAndRecord(block: number | undefined): Promise<number> {
-    await ensureGroup();
-    // Los pendientes propios primero: lo leído en una vuelta que falló (Postgres caído) sigue
-    // asignado a este consumidor y `>` no lo vuelve a entregar.
-    let entries = await read('0', undefined);
-    if (entries.length === 0) entries = await read('>', block);
-    if (entries.length === 0) return 0;
-    await record(entries);
-    return entries.length;
   }
 
   /** Escribe las entradas en Postgres y solo después las confirma y las borra del stream. */
