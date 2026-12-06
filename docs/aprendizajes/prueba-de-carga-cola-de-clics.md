@@ -22,14 +22,17 @@ los dos patrones**, pero **a costa de atraso**:
   tras `caliente`. El ritmo al que de verdad se escriben los clics (clics de la medición entre 30 s
   más el vaciado) es de ~1 930 por segundo en `reparto` y ~6 000 en `caliente`: muy por debajo de las
   ~11 000 redirecciones por segundo que mide k6.
+- **Lo que baja es la latencia de la redirección con un modelo cerrado** (50 VU sin pausa); si la
+  cola además abarata las escrituras no lo decide esta medición.
 
 **¿Se pierde algún clic?** **No, en lo medido**: en las 20 ejecuciones, las filas nuevas de `clicks`
 igualan exactamente la suma de `checks.passes` (4 692 601 en total), y el bot HTTP cuadró enlace a
 enlace con la cola activa (10 000 de 10 000) y parando Redis a mitad (100 000 de 100 000, 6 308 de
 ellas escritas directo en Postgres por el fallo abierto), también en la confirmación de 5 s después.
 
-**¿Dónde espera Postgres sin la cola?** En el enlace caliente, con un muestreo que no altera la
-medición, **7,4 de las ~10 conexiones esperan un bloqueo de otra transacción** (`Lock` /
+**¿Dónde espera Postgres sin la cola?** En el enlace caliente, en una ejecución de diagnóstico
+posterior con un muestreo que no altera la medición, **7,4 de las ~10 conexiones esperan un bloqueo de
+otra transacción** (`Lock` /
 `transactionid`): la contención en la fila del contador que la v3 solo podía suponer. Con la cola,
 Postgres casi no trabaja durante la carga (1 conexión activa en el 40 % de las muestras, ninguna
 espera de bloqueo). Ojo: el muestreo de la ronda 1 se hizo dentro de una transacción larga y **frenó
@@ -69,7 +72,8 @@ El de la spec, fijado antes de medir:
 - **Regla de decisión**: en cada patrón, «la cola baja la latencia» solo si la mediana del p95 con cola
   es menor **y** el peor p95 con cola es mejor que el mejor sin cola.
 - **Ritmo sostenido**: clics escritos / (30 s + tiempo hasta `XLEN` = 0). Si `XLEN` al acabar supera el
-  5 % de las peticiones de la medición, la conclusión lo dice.
+  5 % de las peticiones de la medición, la conclusión lo dice. (La fórmula es pesimista: el vaciado
+  incluye lo atrasado del calentamiento y el numerador no; ver abajo.)
 - En la ronda 1, `pg_stat_activity` muestreado al menos 20 veces durante `caliente` de cada
   configuración.
 
@@ -85,7 +89,9 @@ Decisiones de ejecución que la spec no fijaba (tomadas antes de medir, iguales 
   **vaciado** (de esa muestra a la primera con `XLEN` 0). Precisión: ±0,2 s. Son ~3 comandos de Redis
   por muestra, despreciables frente a las ~10 000 operaciones por segundo de la carga.
 - «Clics escritos» del ritmo sostenido = `count` de `http_reqs{scenario:medicion}`: los de los 30 s.
-  El vaciado incluye también lo atrasado del calentamiento, así que el ritmo sale algo pesimista.
+  El vaciado incluye también lo atrasado del calentamiento, así que el ritmo sale pesimista (por
+  ejemplo, en `con-cola-reparto-1`, contando también el calentamiento: 421 023 clics / (40 s +
+  139,5 s) ≈ 2 350 por segundo, frente a los 1 928 de la fórmula fijada).
 - Por bloque: `config resetstat` de Redis al empezar, `info stats` al acabar y los logs de la API
   (líneas de nivel 40/50/60).
 
@@ -144,7 +150,8 @@ está en el repo; salen directamente de los campos que dice [`carga/README.md`](
 ## Resultados
 
 Mediana de 5 ejecuciones y, entre paréntesis, el rango (mínimo–máximo). Escenario `medicion`,
-latencias en ms truncadas a dos decimales, peticiones por segundo = `count` / 30. Errores: 0 % en las 20. La línea base `con-cache` de la v3 (#24, otra tanda y otro código, mismo entorno, 3 rondas) va como
+latencias en ms truncadas a dos decimales, peticiones por segundo = `count` / 30. **Errores
+(`http_req_failed`): mediana y rango 0 % en las cuatro filas medidas** (0 % en las 20 ejecuciones). La línea base `con-cache` de la v3 (#24, otra tanda y otro código, mismo entorno, 3 rondas) va como
 control del entorno: es la misma configuración que `sin-cola` con el código de la v3.
 
 | Patrón       | Configuración           | p50                    | p95                    | p99                    | Peticiones/s                 |
@@ -152,9 +159,13 @@ control del entorno: es la misma configuración que `sin-cola` con el código de
 | **reparto**  | sin cola                | 29,77 (26,95–32,88)    | 40,57 (30,90–46,03)    | 46,14 (33,98–57,37)    | 1 610,1 (1 477,5–1 818,8)    |
 | **reparto**  | con cola                | 4,04 (3,94–4,43)       | 5,88 (5,40–6,16)       | 7,18 (6,40–7,44)       | 11 588,8 (10 646,1–12 057,8) |
 | **reparto**  | control: v3 `con-cache` | 30,15 (26,89–35,65)    | 43,61 (32,78–70,50)    | 49,40 (40,42–94,36)    | 1 569,3 (1 238,4–1 804,0)    |
-| **caliente** | sin cola                | 95,99 (91,19–194,52)   | 117,87 (111,65–334,52) | 136,76 (124,45–350,41) | 525,5 (248,7–558,5)          |
+| **caliente** | sin cola ¹              | 95,99 (91,19–194,52)   | 117,87 (111,65–334,52) | 136,76 (124,45–350,41) | 525,5 (248,7–558,5)          |
 | **caliente** | con cola                | 4,17 (4,02–4,56)       | 6,99 (6,51–7,27)       | 8,68 (7,97–9,23)       | 10 750,5 (9 888,9–11 195,6)  |
 | **caliente** | control: v3 `con-cache` | 105,72 (104,87–112,64) | 142,04 (141,00–152,87) | 167,08 (166,28–178,70) | 457,4 (429,4–463,1)          |
+
+¹ Los extremos del rango de `caliente` sin cola (p50 máx. 194,52, p95 máx. 334,52, p99 máx. 350,41 y
+peticiones/s mín. 248,7) salen de `sin-cola-caliente-1`, la ejecución que frenó el muestreo de
+`pg_stat_activity` ([Dónde espera Postgres](#dónde-espera-postgres)).
 
 <details>
 <summary>Cada ejecución, en el orden en que se lanzaron</summary>
@@ -215,8 +226,8 @@ ejecución: `reparto` 1 928,2; 1 904,8; 1 928,3; 1 964,8; 1 977,8 · `caliente` 
 6 011,5; 6 051,4; 6 013,8.
 
 **El `XLEN` al acabar supera el 5 % en las 10 ejecuciones con cola. Por la regla de la spec: la cola
-baja la latencia de la redirección a costa de atraso; aplaza las escrituras, no las hace más
-baratas.** Lo que se lee en las cifras:
+baja la latencia de la redirección a costa de atraso; aplaza las escrituras; si además las abarata
+no lo decide esta medición (modelo cerrado, magnitudes no comparables).** Lo que se lee en las cifras:
 
 - **Durante la carga, el consumidor escribe poco**: en `con-cola-reparto-1`, de 421 023 eventos
   publicados en ~39,5 s solo se escribieron 25 825 (~650 por segundo), y en `con-cola-caliente-1`, de
@@ -229,13 +240,22 @@ baratas.** Lo que se lee en las cifras:
   un lote del enlace caliente es un `INSERT` y un solo `UPDATE`.
 - **Comparado con escribir en la visita**, el ritmo sostenido con cola es algo mayor en `reparto`
   (1 928 frente a 1 610 redirecciones escritas por segundo sin cola; los rangos, 1 905–1 978 y
-  1 478–1 819, no se solapan) y unas 11 veces mayor en `caliente` (6 012 frente a 526). Son magnitudes
-  distintas (con cola, clics persistidos por segundo; sin cola, redirecciones por segundo, que también
-  son clics persistidos) y la regla de la spec no decide sobre ellas: es lectura, no conclusión.
+  1 478–1 819, no se solapan) y unas 11 veces mayor en `caliente` (6 012 frente a 526). No son
+  comparables y la regla de la spec no decide sobre ellas: es lectura, no conclusión. Por qué no son
+  comparables: con el modelo cerrado, los 50 VU envían con cola ~7 veces más visitas que sin ella en
+  `reparto` y ~20 veces más en `caliente`, así que cada configuración escribe con una carga distinta;
+  y el numerador con cola deja fuera lo atrasado del calentamiento, que sí está en el vaciado.
 - **Consistencia eventual con carga**: tras 40 s a ~11 000 visitas por segundo, el contador del panel
-  va hasta ~2,5 minutos por detrás en `reparto`. La spec (decisión 9) dice que si el informe muestra
-  atrasos grandes con carga se revisa el aviso en la web; el ADR 0012 tiene la misma condición. Queda
-  para Santiago.
+  va hasta ~2,5 minutos por detrás en `reparto`. La spec (decisión 9) y el ADR 0012 pedían revisarlo
+  si el informe mostraba atrasos grandes con carga. **Decisión** (en la
+  [revisión v4 del ADR 0012](../adr/0012-clics-por-eventos-con-redis-streams.md#revisión-v4-33)): se
+  acepta el atraso y se documenta, sin aviso en el panel.
+- **Hipótesis, no comprobada**: el atraso solo aparecería con cargas muy por encima de lo que Postgres
+  aguanta sin la cola. Lo que se midió no basta para afirmarlo: durante la carga el consumidor escribió
+  ~650 eventos por segundo en `reparto`, menos que los 1 610 por segundo de la escritura síncrona, así
+  que también podría quedarse atrás con una carga parecida a la de sin cola. Se confirmaría con
+  tráfico abierto (`constant-arrival-rate`) a ~1 000 visitas por segundo, comprobando si `XLEN` vuelve
+  a ~0 durante la prueba.
 
 ### Ningún clic perdido en la carga
 
@@ -247,9 +267,9 @@ cada clic y ninguno se escribió por el fallo abierto (0 avisos en los logs de l
 
 ### Ley de Little
 
-Sin cola cuadra al 0,4 % o mejor (por ejemplo, `sin-cola-reparto-2`: 50 / 0,03094 s = 1 615,5 frente a
+Sin cola cuadra al 0,4 % o mejor (por ejemplo, `sin-cola-reparto-2`: 50 / 0,03095 s = 1 615,5 frente a
 1 610,1 medido). Con cola, la estimación sale un 1,5–1,8 % por encima de lo medido
-(`con-cola-reparto-1`: 50 / 0,00451 s = 11 077,9 frente a 10 894,5): con peticiones de ~4,5 ms, los
+(`con-cola-reparto-1`: 50 / 0,0045135 s = 11 077,9 frente a 10 894,5): con peticiones de ~4,5 ms, los
 ~0,08 ms que k6 tarda entre una iteración y la siguiente ya pesan. Es coherente con un k6 muy cargado
 en la misma máquina; no indica una medición rota, pero sí que con la cola la cifra absoluta depende
 también de k6.
@@ -271,6 +291,11 @@ from pg_stat_activity
 where backend_type = 'client backend' and pid <> pg_backend_pid()
 group by 3, 4, 5;
 ```
+
+El método completo está en [`carga/pg-stat-activity.sql`](../../carga/pg-stat-activity.sql): la tabla
+temporal, el bloque `DO` con el bucle, `pg_sleep` y `pg_stat_clear_snapshot`, las consultas de
+agregado, ventana y detalle, y la variante con `COMMIT` entre muestras del diagnóstico 2. El primero,
+sin `COMMIT`, es el que frenó la ejecución (abajo): no hay que reutilizarlo tal cual.
 
 Después, una consulta agrupa las 40 muestras por `wait_event_type`, `wait_event` y `state`
 («por muestra» = total / 40). Se agrupa también por `state` para separar las conexiones ociosas
@@ -299,7 +324,7 @@ tabla**:
 
 Con el mismo muestreo, la ejecución vuelve a caer a la mitad; con `COMMIT` entre muestras (40
 `backend_xmin` distintos: ninguna transacción larga), rinde como las otras cuatro. **Hecho**: el bloque
-`DO` sin `COMMIT` mantiene una sola transacción abierta ~34 s y eso, en esta máquina, reduce a la mitad
+`DO` sin `COMMIT` mantiene una sola transacción abierta ~34 s (14 s de espera y ~20 s de muestras) y eso, en esta máquina, reduce a la mitad
 el rendimiento del enlace caliente sin cola y cambia las esperas que se ven. **Hipótesis, no
 comprobada**: la transacción larga retiene el horizonte de limpieza (`xmin`), así que Postgres no puede
 podar las versiones muertas de la fila del enlace, que se actualiza cientos de veces por segundo, y cada
@@ -390,7 +415,7 @@ de evento, escritura `INSERT` + `UPDATE` en lotes de uno, Redis con AOF).
   la API, Redis y Postgres. La latencia absoluta de ~4–6 ms depende también de k6 (ver Little). Solo
   vale para comparar configuraciones en esta máquina.
 - **Modelo cerrado** (50 VU): la carga se adapta a la velocidad del servidor. Con la cola, los 50 VU
-  envían ~7 veces más visitas que sin ella, y esas visitas son las que se acumulan en el stream. Con un
+  envían ~7 veces más visitas que sin ella en `reparto` (~20× en `caliente`), y esas visitas son las que se acumulan en el stream. Con un
   tráfico abierto igual para las dos configuraciones, el atraso sería otro.
 - **Límite de AOF `everysec`**: una caída de Redis sin apagado ordenado puede perder hasta ~1 s de
   eventos; no se probó (aquí Redis siempre se paró en orden).
@@ -403,16 +428,20 @@ de evento, escritura `INSERT` + `UPDATE` en lotes de uno, Redis con AOF).
   Santiago.
 - **El vaciado tiene ±0,2 s** de precisión (±1 s en `con-cola-reparto-1`).
 - **La BD crece** de 23 a ~4,7 millones de clics durante la tanda. El orden equilibrado reparte el
-  efecto entre las dos configuraciones, pero no lo elimina.
+  efecto entre las dos configuraciones, pero no lo elimina. No se ve deriva: el ritmo de vaciado de
+  `reparto` por ronda es estable (2 833, 2 812, 2 831, 2 848 y 2 879 eventos por segundo) y el p95 de
+  `reparto` sin cola no empeora con las rondas (40,57; 40,65; 46,03; 30,90; 34,05 ms).
 
 ## Siguientes pasos (propuesta, sin código)
 
 - **Escribir el lote con un solo `UPDATE` por lote** (por ejemplo, `UPDATE links … FROM (VALUES …)`) en
-  vez de uno por enlace, y medir si el vaciado de `reparto` se acerca al de `caliente`. Toca el ADR 0008.
+  vez de uno por enlace, y medir si el vaciado de `reparto` se acerca al de `caliente`. Toca el ADR 0008,
+  que explica por qué ese `UPDATE` no garantiza por sí solo el orden de los bloqueos.
 - **Medir el atraso con tráfico abierto** (`constant-arrival-rate`) a una tasa realista, en vez de con
   el modelo cerrado que dispara las visitas al quitar la espera.
-- **Decidir sobre la consistencia eventual con carga** (aviso en el panel, decisión 9 de la spec;
-  revisión del ADR 0012): con este experimento, el contador puede ir minutos por detrás.
+- **Consistencia eventual con carga**: decidida (se acepta y se documenta; revisión v4 del ADR 0012).
+  Se vuelve a abrir si una prueba con tráfico abierto muestra que `XLEN` no vuelve a ~0 o si la cola se
+  activa en un despliegue con usuarios.
 - **Muestrear siempre con `COMMIT` entre muestras** (o con `\watch` de `psql` desde un fichero), y
   repetir la ronda 1 sin cola con ese método para tener las esperas dentro del protocolo.
 - **CPU por contenedor con `docker stats`** durante una ejecución con cola (paso manual de Santiago),
@@ -426,8 +455,8 @@ de evento, escritura `INSERT` + `UPDATE` en lotes de uno, Redis con AOF).
    equilibrado, y solo lo afirmo si la mediana del p95 baja y los rangos no se solapan. El p95 pasó de
    ~41 a ~6 ms con 1 000 enlaces y de ~118 a ~7 ms con uno solo, y el peor con cola es varias veces
    mejor que el mejor sin cola. Pero la redirección solo publica un evento: el clic se escribe después.
-2. **«¿Entonces es gratis?»** — No: aplaza el trabajo. Con 50 usuarios sin pausa, al acabar quedaban
-   más eventos en la cola que peticiones medidas, y el consumidor tardó dos minutos y medio en vaciarla.
+2. **«¿Entonces es gratis?»** — No: aplaza el trabajo. Con 50 usuarios sin pausa y 1 000 enlaces, al
+   acabar quedaban más eventos en la cola que peticiones medidas, y el consumidor tardó dos minutos y medio en vaciarla.
    El ritmo real de clics escritos fue de ~1 900 por segundo con 1 000 enlaces, no las 11 000
    redirecciones por segundo que mide k6. Lo digo en la conclusión porque la spec lo exigía a partir
    del 5 %.
@@ -441,7 +470,7 @@ de evento, escritura `INSERT` + `UPDATE` en lotes de uno, Redis con AOF).
    todas las visitas actualizan la misma fila del contador. Con la cola, Postgres casi no trabaja
    durante la carga.
 5. **«¿Algo salió mal?»** — Mi primer muestreo de `pg_stat_activity` corría en una sola transacción de
-   ~30 s y frenó a la mitad la ejecución que medía. Lo vi porque esa ejecución era la mitad de rápida que
+   ~34 s y frenó a la mitad la ejecución que medía. Lo vi porque esa ejecución era la mitad de rápida que
    sus cuatro hermanas; lo confirmé con dos ejecuciones de diagnóstico, una con el mismo muestreo y otra
    con `COMMIT` entre muestras. La ejecución afectada no la descarté, porque mi criterio de descarte
    estaba fijado antes y no la cubría; la informo y compruebo que no cambia la conclusión.
