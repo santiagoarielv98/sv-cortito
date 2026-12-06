@@ -11,8 +11,33 @@ const userAgents = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
 } as const;
 
+// Con un sufijo al azar: dos tests en paralelo pueden empezar en el mismo milisegundo.
+function uniqueAlias() {
+  return `e2e-${String(Date.now())}-${String(Math.floor(Math.random() * 1000))}`;
+}
+
+/**
+ * Con la cola de clics (ADR 0012), el clic se escribe en Postgres unos instantes después del 302:
+ * se consulta la API de estadísticas hasta que llegan, con un límite de tiempo y sin esperas fijas.
+ */
+async function waitForClicks(request: APIRequestContext, alias: string, expected: number) {
+  await expect
+    .poll(
+      async () => {
+        const stats = await request.get(`/api/links/${alias}/stats`, {
+          headers: { Authorization: `Bearer ${adminKey}` },
+        });
+        expect(stats.status()).toBe(200);
+        const body: unknown = await stats.json();
+        return typeof body === 'object' && body !== null && 'totalClicks' in body ? body.totalClicks : null;
+      },
+      { message: `los ${String(expected)} clics de /${alias} llegan a las estadísticas`, timeout: 10_000 },
+    )
+    .toBe(expected);
+}
+
 async function createLinkWithVisits(request: APIRequestContext, visits: (keyof typeof userAgents)[]) {
-  const alias = `e2e-${String(Date.now())}-${String(Math.floor(Math.random() * 1000))}`;
+  const alias = uniqueAlias();
   const created = await request.post('/api/links', {
     headers: { Authorization: `Bearer ${adminKey}` },
     data: { targetUrl: 'https://example.com/analiticas', alias },
@@ -26,6 +51,7 @@ async function createLinkWithVisits(request: APIRequestContext, visits: (keyof t
     });
     expect(visit.status()).toBe(302);
   }
+  await waitForClicks(request, alias, visits.length);
   return alias;
 }
 
@@ -50,7 +76,7 @@ async function expectNoAccessibilityViolations(page: Page) {
 }
 
 test('crear un enlace con alias, seguirlo y ver el clic en el listado', async ({ page, request }) => {
-  const alias = `e2e-${String(Date.now())}`;
+  const alias = uniqueAlias();
   await signIn(page);
 
   await page.getByLabel('URL de destino').fill('https://example.com/e2e');
@@ -65,6 +91,7 @@ test('crear un enlace con alias, seguirlo y ver el clic en el listado', async ({
   expect(redirect.status()).toBe(302);
   expect(redirect.headers()['location']).toBe('https://example.com/e2e');
 
+  await waitForClicks(request, alias, 1);
   await page.getByRole('button', { name: 'Actualizar' }).click();
   const row = page.getByRole('row').filter({ hasText: `/${alias}` });
   await expect(row.getByRole('cell').nth(2)).toHaveText('1');
