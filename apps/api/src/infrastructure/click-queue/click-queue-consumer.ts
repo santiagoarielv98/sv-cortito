@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Click } from '../../domain/click.ts';
 import type { RedisClient } from '../cache/redis-client.ts';
-import { isDataOrIntegrityError, sqlStateOf } from '../database/postgres-errors.ts';
+import { isDataOrIntegrityError, rootErrorMessage, sqlStateOf } from '../database/postgres-errors.ts';
 import { CLICK_GROUP, CLICK_STREAM, parseClickEvent } from './click-event.ts';
 
 type Dependencies = {
@@ -21,8 +21,9 @@ type Dependencies = {
   group?: string;
   batchSize?: number;
   blockMs?: number;
-  /** Pausa del bucle tras un error antes de reintentar. */
+  /** Pausa del bucle tras el primer error; se dobla con cada fallo seguido hasta `maxRetryDelayMs`. */
   retryDelayMs?: number;
+  maxRetryDelayMs?: number;
 };
 
 export type ClickQueueConsumer = {
@@ -43,8 +44,26 @@ const readReplySchema = z
   )
   .nullable();
 
+type StreamEntry = { id: string; message: unknown };
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Pausa tras `failures` fallos seguidos: la inicial, doblada en cada fallo, hasta el máximo. Con
+ * Postgres o Redis caídos mucho rato, el bucle no los martillea; al volver, tarda como mucho el máximo.
+ */
+export function retryDelay({
+  failures,
+  initialMs,
+  maxMs,
+}: {
+  failures: number;
+  initialMs: number;
+  maxMs: number;
+}): number {
+  return Math.min(initialMs * 2 ** (failures - 1), maxMs);
 }
 
 /**
@@ -63,6 +82,7 @@ export function clickQueueConsumer({
   batchSize = 100,
   blockMs = 1000,
   retryDelayMs = 1000,
+  maxRetryDelayMs = 30_000,
 }: Dependencies): ClickQueueConsumer {
   let isGroupReady = false;
 
@@ -78,15 +98,15 @@ export function clickQueueConsumer({
     isGroupReady = true;
   }
 
-  async function readAndRecord(block: number | undefined): Promise<number> {
-    await ensureGroup();
+  /** `0`: los pendientes de este consumidor (leídos y sin confirmar). `>`: los que nadie ha leído. */
+  async function read(id: '0' | '>', block: number | undefined): Promise<StreamEntry[]> {
     let reply: unknown;
     try {
       // Sin BLOCK, no espera: en Redis, `BLOCK 0` es esperar para siempre.
       reply = await redis.xReadGroup(
         group,
         consumerName,
-        { key: stream, id: '>' },
+        { key: stream, id },
         block === undefined ? { COUNT: batchSize } : { COUNT: batchSize, BLOCK: block },
       );
     } catch (error) {
@@ -94,14 +114,22 @@ export function clickQueueConsumer({
       if (errorMessage(error).startsWith('NOGROUP')) isGroupReady = false;
       throw error;
     }
-    const entries = readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
+    return readReplySchema.parse(reply)?.flatMap(({ messages }) => messages) ?? [];
+  }
+
+  async function readAndRecord(block: number | undefined): Promise<number> {
+    await ensureGroup();
+    // Los pendientes propios primero: lo leído en una vuelta que falló (Postgres caído) sigue
+    // asignado a este consumidor y `>` no lo vuelve a entregar.
+    let entries = await read('0', undefined);
+    if (entries.length === 0) entries = await read('>', block);
     if (entries.length === 0) return 0;
     await record(entries);
     return entries.length;
   }
 
   /** Escribe las entradas en Postgres y solo después las confirma y las borra del stream. */
-  async function record(entries: { id: string; message: unknown }[]): Promise<void> {
+  async function record(entries: StreamEntry[]): Promise<void> {
     const batch: { entryId: string; click: Click }[] = [];
     for (const { id, message } of entries) {
       const click = parseClickEvent(message);
@@ -162,8 +190,9 @@ export function clickQueueConsumer({
   }
 
   async function run(): Promise<void> {
-    // Un aviso por racha: con Redis caído fallaría cada segundo.
-    let isFailureReported = false;
+    // Fallos seguidos: alargan la pausa, y solo el primero avisa (con Redis caído fallaría cada
+    // segundo). La racha acaba con la primera vuelta que funciona.
+    let failures = 0;
     while (isRunning) {
       // Desconectado: ni se intenta, y sin aviso (la caída ya la avisó el cliente, redis-client.ts).
       // Así tampoco avisa en cada arranque, cuando el bucle empieza antes de que conecte.
@@ -173,15 +202,19 @@ export function clickQueueConsumer({
       }
       try {
         await readAndRecord(blockMs);
-        isFailureReported = false;
+        failures = 0;
       } catch (error) {
         // Al detenerlo se cierra la conexión y el comando en curso falla: no es un error.
         if (isStopped()) break;
-        if (!isFailureReported) {
-          isFailureReported = true;
-          logger.warn({ err: error }, 'click queue consumer failing, retrying');
+        failures++;
+        if (failures === 1) {
+          // Sin `err`: el mensaje de Drizzle repite los parámetros de la consulta (los eventos).
+          logger.warn(
+            { reason: rootErrorMessage(error), sqlState: sqlStateOf(error) },
+            'click queue consumer failing, the events stay pending and are retried',
+          );
         }
-        await pause(retryDelayMs);
+        await pause(retryDelay({ failures, initialMs: retryDelayMs, maxMs: maxRetryDelayMs }));
       }
     }
   }

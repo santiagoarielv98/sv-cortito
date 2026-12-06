@@ -79,18 +79,19 @@ function queued(client: RedisClient = redis, logger = silent): LinkRepository {
 
 /** Un consumidor con su propia conexión, como en main.ts. Se detiene (y la cierra) al acabar el test. */
 async function newConsumer(
-  options: { logger?: Logger; connected?: boolean } = {},
+  options: { logger?: Logger; connected?: boolean; links?: LinkRepository } = {},
 ): Promise<{ consumer: ClickQueueConsumer; client: ReturnType<typeof connectTestRedis> }> {
   const client = connectTestRedis();
   if (options.connected ?? true) await client.connect();
   const consumer = clickQueueConsumer({
     redis: client.redis,
-    links: postgresLinks,
+    links: options.links ?? postgresLinks,
     logger: options.logger ?? silent,
     stream,
     group,
     consumerName: `test-${randomUUID()}`,
     retryDelayMs: 50,
+    maxRetryDelayMs: 200,
   });
   cleanups.push(async () => {
     await consumer.stop();
@@ -115,6 +116,42 @@ async function rows(code: ShortCode) {
 async function rowCount(code: ShortCode): Promise<number | undefined> {
   const [result] = await db.select({ total: count() }).from(clicks).where(eq(clicks.linkCode, code));
   return result?.total;
+}
+
+/**
+ * Postgres que se cae y vuelve: mientras falla, `recordClicks` lanza como Drizzle con la conexión
+ * cortada (los parámetros en el mensaje, la causa dentro) sin escribir nada. Cuenta los intentos.
+ */
+function flakyPostgres() {
+  let isFailing = true;
+  let attempts = 0;
+  const links: LinkRepository = {
+    ...postgresLinks,
+    async recordClicks(batch) {
+      attempts++;
+      if (isFailing) {
+        const params = batch.map((click) => `${click.code},${click.eventId}`).join(',');
+        throw new Error(`Failed query: insert into "clicks" … params: ${params}`, {
+          cause: new Error('Connection terminated unexpectedly'),
+        });
+      }
+      await postgresLinks.recordClicks(batch);
+    },
+  };
+  return {
+    links,
+    attempts: () => attempts,
+    fail: () => {
+      isFailing = true;
+    },
+    recover: () => {
+      isFailing = false;
+    },
+  };
+}
+
+async function pendingCount(): Promise<number> {
+  return (await redis.xPending(stream, group)).pending;
 }
 
 /** Espera breve a algo que llega por la red sin que el test pueda esperarlo directamente. */
@@ -323,6 +360,42 @@ describe('cola de clics', () => {
     await consumer.stop();
 
     expect(client.redis.isOpen).toBe(false);
+  });
+});
+
+describe('consumidor con Postgres caído', () => {
+  it('los eventos siguen pendientes; cuando vuelve, se escriben una vez; un aviso por racha y sin datos', async () => {
+    const code = await insertLink('intermitente');
+    const warnings: string[] = [];
+    const postgres = flakyPostgres();
+    const { consumer } = await newConsumer({ logger: warningsLogger(warnings), links: postgres.links });
+    await queued().recordClicks([aClick(code), aClick(code)]);
+
+    consumer.start();
+    await waitUntil(async () => Promise.resolve(postgres.attempts() >= 3), 'varios intentos fallidos');
+
+    expect(await redis.xLen(stream)).toBe(2);
+    expect(await pendingCount()).toBe(2);
+
+    postgres.recover();
+    await waitUntil(async () => (await redis.xLen(stream)) === 0, 'la cola vacía');
+
+    expect(await counter(code)).toBe(2);
+    expect(await rowCount(code)).toBe(2);
+    expect(await pendingCount()).toBe(0);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('Connection terminated unexpectedly');
+    expect(warnings[0]).not.toContain(code);
+
+    // La racha acabó con el primer lote escrito: una caída nueva vuelve a avisar.
+    postgres.fail();
+    const attemptsBefore = postgres.attempts();
+    await queued().recordClicks([aClick(code)]);
+    await waitUntil(
+      async () => Promise.resolve(postgres.attempts() >= attemptsBefore + 2),
+      'la segunda racha de fallos',
+    );
+    expect(warnings).toHaveLength(2);
   });
 });
 
