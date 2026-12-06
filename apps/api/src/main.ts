@@ -60,9 +60,12 @@ const rateLimit =
       };
 // Conexión propia para el consumidor: XREADGROUP con BLOCK la deja ocupada y frenaría la caché y el
 // límite. Un cliente nuevo y no redis.duplicate(): duplicate() no copia el listener de 'error', y sin
-// él una caída de Redis tumbaría el proceso.
+// él una caída de Redis tumbaría el proceso. Logger hijo: sus avisos de caída se distinguen de los del
+// cliente principal (los dos dicen lo mismo).
 const consumerRedis =
-  redisUrl !== null && config.clickQueueEnabled ? createRedisClient(redisUrl, logger) : null;
+  redisUrl !== null && config.clickQueueEnabled
+    ? createRedisClient(redisUrl, logger.child({ redisClient: 'click-consumer' }))
+    : null;
 const consumer =
   consumerRedis === null
     ? null
