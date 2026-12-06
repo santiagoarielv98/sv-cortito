@@ -1,0 +1,80 @@
+# Muestreo de pg_stat_activity durante con-cola-caliente-1 (#33, ronda 1). Salida de psql copiada tal cual.
+# Método y consulta: docs/aprendizajes/prueba-de-carga-cola-de-clics.md, «Dónde espera Postgres».
+# Ventana de la medición: ver el informe (fin de la publicación en el stream).
+CREATE TABLE
+DO
+ wait_type | wait_event |        state        | samples_seen | total | avg_per_sample | max
+-----------+------------+---------------------+--------------+-------+----------------+-----
+ Client    | ClientRead | idle                |           39 |    58 |           1.45 |   2
+ -         | -          | active              |           16 |    16 |           0.40 |   1
+ Client    | ClientRead | idle in transaction |            5 |     5 |           0.13 |   1
+(3 rows)
+
+    first     |     last     | samples
+--------------+--------------+---------
+ 04:51:08.654 | 04:51:28.186 |      40
+(1 row)
+
+ sample |      t       | wait_type | wait_event |        state        | n
+--------+--------------+-----------+------------+---------------------+---
+      1 | 04:51:08.654 | -         | -          | active              | 1
+      1 | 04:51:08.654 | Client    | ClientRead | idle                | 1
+      2 | 04:51:09.156 | Client    | ClientRead | idle                | 2
+      3 | 04:51:09.657 | Client    | ClientRead | idle                | 2
+      4 | 04:51:10.158 | Client    | ClientRead | idle                | 2
+      5 | 04:51:10.659 | Client    | ClientRead | idle                | 2
+      6 | 04:51:11.160 | Client    | ClientRead | idle                | 2
+      7 | 04:51:11.661 | Client    | ClientRead | idle                | 1
+      7 | 04:51:11.661 | Client    | ClientRead | idle in transaction | 1
+      8 | 04:51:12.161 | Client    | ClientRead | idle                | 2
+      9 | 04:51:12.662 | Client    | ClientRead | idle                | 2
+     10 | 04:51:13.163 | -         | -          | active              | 1
+     10 | 04:51:13.163 | Client    | ClientRead | idle                | 1
+     11 | 04:51:13.664 | Client    | ClientRead | idle                | 2
+     12 | 04:51:14.164 | -         | -          | active              | 1
+     12 | 04:51:14.164 | Client    | ClientRead | idle                | 1
+     13 | 04:51:14.665 | -         | -          | active              | 1
+     13 | 04:51:14.665 | Client    | ClientRead | idle                | 1
+     14 | 04:51:15.166 | Client    | ClientRead | idle                | 2
+     15 | 04:51:15.666 | Client    | ClientRead | idle                | 1
+     15 | 04:51:15.666 | Client    | ClientRead | idle in transaction | 1
+     16 | 04:51:16.167 | Client    | ClientRead | idle                | 1
+     16 | 04:51:16.167 | Client    | ClientRead | idle in transaction | 1
+     17 | 04:51:16.668 | -         | -          | active              | 1
+     17 | 04:51:16.668 | Client    | ClientRead | idle                | 1
+     18 | 04:51:17.169 | Client    | ClientRead | idle                | 2
+     19 | 04:51:17.670 | Client    | ClientRead | idle                | 2
+     20 | 04:51:18.171 | Client    | ClientRead | idle                | 2
+     21 | 04:51:18.671 | Client    | ClientRead | idle                | 2
+     22 | 04:51:19.172 | -         | -          | active              | 1
+     22 | 04:51:19.172 | Client    | ClientRead | idle                | 1
+     23 | 04:51:19.673 | -         | -          | active              | 1
+     23 | 04:51:19.673 | Client    | ClientRead | idle                | 1
+     24 | 04:51:20.173 | Client    | ClientRead | idle                | 2
+     25 | 04:51:20.674 | -         | -          | active              | 1
+     25 | 04:51:20.674 | Client    | ClientRead | idle                | 1
+     26 | 04:51:21.175 | Client    | ClientRead | idle                | 2
+     27 | 04:51:21.676 | -         | -          | active              | 1
+     27 | 04:51:21.676 | Client    | ClientRead | idle                | 1
+     28 | 04:51:22.177 | Client    | ClientRead | idle                | 2
+     29 | 04:51:22.678 | -         | -          | active              | 1
+     29 | 04:51:22.678 | Client    | ClientRead | idle                | 1
+     30 | 04:51:23.178 | Client    | ClientRead | idle                | 2
+     31 | 04:51:23.679 | -         | -          | active              | 1
+     31 | 04:51:23.679 | Client    | ClientRead | idle                | 1
+     32 | 04:51:24.180 | Client    | ClientRead | idle                | 2
+     33 | 04:51:24.681 | -         | -          | active              | 1
+     33 | 04:51:24.681 | Client    | ClientRead | idle                | 1
+     34 | 04:51:25.181 | Client    | ClientRead | idle in transaction | 1
+     35 | 04:51:25.682 | -         | -          | active              | 1
+     35 | 04:51:25.682 | Client    | ClientRead | idle                | 1
+     36 | 04:51:26.183 | -         | -          | active              | 1
+     36 | 04:51:26.183 | Client    | ClientRead | idle                | 1
+     37 | 04:51:26.684 | Client    | ClientRead | idle                | 1
+     37 | 04:51:26.684 | Client    | ClientRead | idle in transaction | 1
+     38 | 04:51:27.185 | -         | -          | active              | 1
+     38 | 04:51:27.185 | Client    | ClientRead | idle                | 1
+     39 | 04:51:27.685 | Client    | ClientRead | idle                | 2
+     40 | 04:51:28.186 | -         | -          | active              | 1
+     40 | 04:51:28.186 | Client    | ClientRead | idle                | 1
+(60 rows)

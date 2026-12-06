@@ -1,0 +1,24 @@
+# Diagnóstico posterior (no cuenta en la tabla): muestreo con COMMIT entre muestras (sin transacción larga).
+# k6: diagnostico-pg-sin-cola-caliente-2.json (sin-cola.env). Último GET /:code: 05:42:08.645 UTC, medición ~05:41:38–05:42:08.
+# distinct_sampler_xmin = 40: cada muestra tuvo su propio xmin, así que el muestreo no retuvo el horizonte de limpieza.
+# Salida de psql copiada tal cual. Ver docs/aprendizajes/prueba-de-carga-cola-de-clics.md.
+CREATE TABLE
+DO
+ wait_type |  wait_event   |        state        | samples_seen | total | avg_per_sample | max
+-----------+---------------+---------------------+--------------+-------+----------------+-----
+ Lock      | transactionid | active              |           39 |   296 |           7.40 |   9
+ -         | -             | active              |           26 |    36 |           0.90 |   4
+ LWLock    | LockManager   | active              |            8 |    21 |           0.53 |   6
+ IO        | WalSync       | active              |           20 |    20 |           0.50 |   1
+ Client    | ClientRead    | idle in transaction |           11 |    15 |           0.38 |   2
+ Client    | ClientRead    | idle                |            4 |     4 |           0.10 |   1
+ -         | -             | idle in transaction |            4 |     4 |           0.10 |   1
+ -         | -             | idle                |            2 |     2 |           0.05 |   1
+ LWLock    | BufferContent | active              |            1 |     1 |           0.03 |   1
+ IO        | WalWrite      | idle in transaction |            1 |     1 |           0.03 |   1
+(10 rows)
+
+    first     |     last     | samples | distinct_sampler_xmin
+--------------+--------------+---------+-----------------------
+ 05:41:46.017 | 05:42:05.556 |      40 |                    40
+(1 row)

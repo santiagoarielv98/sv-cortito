@@ -1,0 +1,151 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "responde 302": {
+                    "name": "responde 302",
+                    "path": "::responde 302",
+                    "id": "89648d8991603754c0a91aaae55c6c68",
+                    "passes": 387219,
+                    "fails": 0
+                }
+            }
+    },
+    "metrics": {
+        "http_req_duration{expected_response:true}": {
+            "med": 4.6332795,
+            "p(95)": 7.51987975,
+            "p(99)": 9.859259069999997,
+            "avg": 5.0931987527218565,
+            "max": 141.443281
+        },
+        "http_req_duration": {
+            "med": 4.6332795,
+            "p(95)": 7.51987975,
+            "p(99)": 9.859259069999997,
+            "avg": 5.0931987527218565,
+            "max": 141.443281
+        },
+        "http_reqs": {
+            "rate": 9677.750734167856,
+            "count": 387220
+        },
+        "http_req_connecting": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0.001543243551469449,
+            "max": 37.123937,
+            "med": 0
+        },
+        "http_reqs{scenario:medicion}": {
+            "count": 296666,
+            "rate": 7414.543668464029,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_waiting": {
+            "max": 141.27546,
+            "med": 4.583886,
+            "p(95)": 7.4603176,
+            "p(99)": 9.7915269,
+            "avg": 5.043513201559798
+        },
+        "vus": {
+            "min": 50,
+            "max": 50,
+            "value": 50
+        },
+        "http_req_sending": {
+            "med": 0.00518,
+            "p(95)": 0.009599,
+            "p(99)": 0.04989709999999998,
+            "avg": 0.007630851138888454,
+            "max": 36.826284
+        },
+        "data_sent": {
+            "rate": 687124.750862116,
+            "count": 27492798
+        },
+        "http_req_blocked": {
+            "med": 0.001734,
+            "p(95)": 0.003157,
+            "p(99)": 0.004649,
+            "avg": 0.0036144943003977533,
+            "max": 37.513754
+        },
+        "http_req_failed{scenario:medicion}": {
+            "passes": 0,
+            "fails": 296666,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_tls_handshaking": {
+            "max": 0,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0
+        },
+        "http_req_receiving": {
+            "p(99)": 0.18790959999999987,
+            "avg": 0.04205470002324271,
+            "max": 3.445406,
+            "med": 0.032314,
+            "p(95)": 0.070981
+        },
+        "data_received": {
+            "rate": 5777621.412098308,
+            "count": 231170509
+        },
+        "iteration_duration": {
+            "avg": 5.158957206578122,
+            "max": 141.890866,
+            "med": 4.697488,
+            "p(95)": 7.592784999999999,
+            "p(99)": 9.936905540000003
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 387220,
+            "value": 0
+        },
+        "checks": {
+            "fails": 0,
+            "passes": 387219,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_duration{scenario:medicion}": {
+            "p(99)": 8.845241549999999,
+            "avg": 4.979785786409634,
+            "max": 51.210492,
+            "med": 4.5622895,
+            "p(95)": 7.270687,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        },
+        "iterations": {
+            "count": 387219,
+            "rate": 9677.725741267866
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "CRm0e8Y"
+        ]
+    }
+}

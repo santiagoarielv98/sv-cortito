@@ -1,0 +1,151 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "responde 302": {
+                    "fails": 0,
+                    "name": "responde 302",
+                    "path": "::responde 302",
+                    "id": "89648d8991603754c0a91aaae55c6c68",
+                    "passes": 400546
+                }
+            }
+    },
+    "metrics": {
+        "http_req_receiving": {
+            "p(95)": 0.069066,
+            "p(99)": 0.18086833999999957,
+            "avg": 0.04165746681413259,
+            "max": 4.247209,
+            "med": 0.031964
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 400547,
+            "value": 0
+        },
+        "http_req_blocked": {
+            "med": 0.001734,
+            "p(95)": 0.003137,
+            "p(99)": 0.004579,
+            "avg": 0.0037601722794081793,
+            "max": 42.061423
+        },
+        "http_req_sending": {
+            "avg": 0.00770898476833038,
+            "max": 3.321985,
+            "med": 0.00512,
+            "p(95)": 0.009349,
+            "p(99)": 0.048978599999999164
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0.0016981419184265508,
+            "max": 41.856343
+        },
+        "iterations": {
+            "count": 400546,
+            "rate": 10011.339988917194
+        },
+        "http_req_duration{expected_response:true}": {
+            "max": 133.477779,
+            "med": 4.434298,
+            "p(95)": 7.3317184,
+            "p(99)": 9.821485339999992,
+            "avg": 4.918577823676008
+        },
+        "data_sent": {
+            "count": 28439015,
+            "rate": 710811.362777099
+        },
+        "http_req_duration{scenario:medicion}": {
+            "med": 4.3521465,
+            "p(95)": 6.995922050000002,
+            "p(99)": 8.687220020000003,
+            "avg": 4.774972872005171,
+            "max": 42.975868,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "p(99)": 0,
+            "avg": 0,
+            "max": 0,
+            "med": 0,
+            "p(95)": 0
+        },
+        "vus": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "http_req_waiting": {
+            "p(99)": 9.755130919999988,
+            "avg": 4.8692113720936545,
+            "max": 133.348966,
+            "med": 4.385422,
+            "p(95)": 7.271270799999988
+        },
+        "iteration_duration": {
+            "med": 4.497046,
+            "p(95)": 7.402783,
+            "p(99)": 9.894330999999983,
+            "avg": 4.9837362627863735,
+            "max": 133.764134
+        },
+        "data_received": {
+            "count": 239126728,
+            "rate": 5976789.118965924
+        },
+        "http_req_failed{scenario:medicion}": {
+            "passes": 0,
+            "fails": 309192,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_reqs{scenario:medicion}": {
+            "rate": 7728.016841644368,
+            "count": 309192,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "checks": {
+            "passes": 400546,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_duration": {
+            "med": 4.434298,
+            "p(95)": 7.3317184,
+            "p(99)": 9.821485339999992,
+            "avg": 4.918577823676008,
+            "max": 133.477779
+        },
+        "http_reqs": {
+            "count": 400547,
+            "rate": 10011.364983150039
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "m9SoTbK"
+        ]
+    }
+}
