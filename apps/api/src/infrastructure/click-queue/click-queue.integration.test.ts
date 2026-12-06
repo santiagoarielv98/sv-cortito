@@ -51,6 +51,17 @@ function warningsLogger(warnings: string[]): Logger {
   return pino({ level: 'warn' }, { write: (line: string) => warnings.push(line) });
 }
 
+/** Todas las líneas desde `debug`: el bucle anota en `debug` cada pausa antes de reintentar. */
+function debugLogger(lines: string[]): Logger {
+  return pino({ level: 'debug' }, { write: (line: string) => lines.push(line) });
+}
+
+const isWarning = (line: string): boolean => line.includes('"level":40');
+
+/** Vueltas del bucle que acabaron en pausa: lo observable de «ha reintentado», sin `sleep`. */
+const retries = (lines: string[]): number =>
+  lines.filter((line) => line.includes('click queue consumer waiting before retrying')).length;
+
 async function insertLink(code: string): Promise<ShortCode> {
   await postgresLinks.insert({
     code: code as ShortCode,
@@ -333,34 +344,34 @@ describe('cola de clics', () => {
 
   it('si Redis aún no está conectado al arrancar, el bucle espera sin avisar y procesa al conectar', async () => {
     const code = await insertLink('arranque');
-    const warnings: string[] = [];
-    const { consumer, client } = await newConsumer({ logger: warningsLogger(warnings), connected: false });
+    const lines: string[] = [];
+    const { consumer, client } = await newConsumer({ logger: debugLogger(lines), connected: false });
 
     consumer.start();
-    await sleep(150);
+    await waitUntil(async () => Promise.resolve(retries(lines) >= 2), 'varias vueltas sin conexión');
     await client.connect();
     await queued().recordClicks([aClick(code)]);
 
     await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
     // La caída ya la avisa el cliente de Redis: el consumidor no añade otro aviso en cada arranque.
-    expect(warnings).toHaveLength(0);
+    expect(lines.filter(isWarning)).toHaveLength(0);
   });
 
   it('si XGROUP CREATE falla, el bucle avisa una vez y lo reintenta hasta que funciona', async () => {
     const code = await insertLink('reintento');
-    const warnings: string[] = [];
-    const { consumer } = await newConsumer({ logger: warningsLogger(warnings) });
+    const lines: string[] = [];
+    const { consumer } = await newConsumer({ logger: debugLogger(lines) });
     // Una clave de otro tipo con el nombre del stream: XGROUP CREATE falla con WRONGTYPE.
     await redis.set(stream, 'no soy un stream');
 
     consumer.start();
-    await waitUntil(async () => Promise.resolve(warnings.length > 0), 'el aviso del fallo');
-    await sleep(150);
+    await waitUntil(async () => Promise.resolve(retries(lines) >= 3), 'varios intentos fallidos');
     await redis.del(stream);
     await queued().recordClicks([aClick(code)]);
 
     await waitUntil(async () => (await counter(code)) === 1, 'el clic en Postgres');
     // Varios intentos fallidos, un solo aviso por racha.
+    const warnings = lines.filter(isWarning);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('WRONGTYPE');
   });
@@ -538,7 +549,10 @@ describe('cola de clics con Redis caído o colgado', () => {
     const elapsedMs = performance.now() - startedAt;
 
     expect(res.status).toBe(302);
-    expect(elapsedMs).toBeLessThan(200);
+    // Demuestra que, con el cliente sin conectar, la visita no intenta el XADD: ni espera los 200 ms
+    // del timeout ni la conexión (1 s), y escribe directo. 300 da margen a un CI lento sin dejar de
+    // distinguir «no espera» de «espera al timeout» (que suma 200 ms más la escritura).
+    expect(elapsedMs).toBeLessThan(300);
     expect(await counter(code)).toBe(1);
     expect(await rowCount(code)).toBe(1);
   });

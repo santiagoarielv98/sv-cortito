@@ -256,6 +256,13 @@ export function clickQueueConsumer({
     });
   }
 
+  async function pauseBeforeRetrying(delayMs: number): Promise<void> {
+    // En `debug` (no sale con el nivel por defecto): cada vuelta fallida, para diagnosticar una racha
+    // larga sin llenar el log, y la señal que esperan los tests en vez de un `sleep`.
+    logger.debug({ delayMs }, 'click queue consumer waiting before retrying');
+    await pause(delayMs);
+  }
+
   async function run(): Promise<void> {
     // Fallos seguidos: alargan la pausa, y solo el primero avisa (con Redis caído fallaría cada
     // segundo). La racha acaba con la primera vuelta que funciona.
@@ -264,7 +271,7 @@ export function clickQueueConsumer({
       // Desconectado: ni se intenta, y sin aviso (la caída ya la avisó el cliente, redis-client.ts).
       // Así tampoco avisa en cada arranque, cuando el bucle empieza antes de que conecte.
       if (!redis.isReady) {
-        await pause(retryDelayMs);
+        await pauseBeforeRetrying(retryDelayMs);
         continue;
       }
       try {
@@ -281,7 +288,7 @@ export function clickQueueConsumer({
             'click queue consumer failing, the events stay pending and are retried',
           );
         }
-        await pause(retryDelay({ failures, initialMs: retryDelayMs, maxMs: maxRetryDelayMs }));
+        await pauseBeforeRetrying(retryDelay({ failures, initialMs: retryDelayMs, maxMs: maxRetryDelayMs }));
       }
     }
   }
