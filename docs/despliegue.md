@@ -64,6 +64,73 @@ local con `docker compose` y en el CI.
 Si algún día se quiere caché en la demo pública, basta con un Redis alojado y añadir `REDIS_URL`
 en **Environment**. Si Redis cae, la redirección sigue leyendo de Postgres (fallo abierto).
 
+## Cola de clics: opcional y fuera de Render
+
+La cola de clics de la v4 ([ADR 0012](adr/0012-clics-por-eventos-con-redis-streams.md)) solo
+funciona con `CLICK_QUEUE_ENABLED=true` **y** `REDIS_URL`. En Render no se define ninguna de las
+dos: los clics se escriben en Postgres dentro de la redirección, como en la v3, y `render.yaml` no
+cambia.
+
+Un Redis para la cola no es un Redis de caché: guarda clics que todavía no están en Postgres. Antes
+de activarla contra un Redis alojado, comprueba que tiene:
+
+- **Persistencia** (AOF, como en compose). Sin ella, un reinicio de Redis pierde los clics
+  pendientes. Con `appendfsync everysec`, una caída de la máquina o del proceso de Redis sin
+  apagado ordenado puede perder hasta ~1 s de eventos: es el límite aceptado en el ADR 0012.
+- **Una política de memoria que no desaloje claves sin caducidad**: `noeviction` o una `volatile-*`
+  (`volatile-lru`, `volatile-ttl`…). El stream `click-events` no caduca; con `allkeys-*`, Redis
+  podría borrarlo al llenarse la memoria y los clics pendientes se perderían sin aviso. Con
+  `noeviction`, un Redis lleno rechaza el `XADD` y la redirección escribe el clic directo en
+  Postgres (fallo abierto).
+- Memoria para el atraso: el stream no se recorta (`MAXLEN`); si Postgres está caído mucho tiempo,
+  crece con cada visita hasta que el consumidor lo vacía.
+
+Para comprobarlo en un Redis al que tengas acceso:
+
+```
+redis-cli config get appendonly
+redis-cli config get maxmemory-policy
+```
+
+### La cola en local
+
+`docker compose up` activa la cola (`CLICK_QUEUE_ENABLED`, por defecto `true` en `compose.yaml`) y
+arranca Redis con AOF (`--appendonly yes`, `fsync` cada segundo) y un volumen con nombre
+(`redis-data`) para `/data`: un `docker compose restart redis` no se lleva los clics pendientes.
+Con la cola, el contador del listado y las estadísticas pueden ir unos instantes por detrás de las
+visitas (en reposo, menos de un segundo).
+
+| Necesito…                                 | Cómo                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| Ver si la cola está activa                | `docker compose exec api printenv CLICK_QUEUE_ENABLED`           |
+| Ver si Redis persiste                     | `docker compose exec redis redis-cli config get appendonly`      |
+| Ver los clics pendientes (0 = cola vacía) | `docker compose exec redis redis-cli xlen click-events`          |
+| Ver el grupo y sus consumidores           | `docker compose exec redis redis-cli xinfo groups click-events`  |
+| Levantar sin la cola (y sin límite)       | `docker compose --env-file carga/sin-cola.env up --build --wait` |
+
+Vaciar los datos de Redis es un paso manual: los agentes no pueden ejecutar
+`docker compose down -v`, que además borraría también el volumen de Postgres. Antes, comprueba
+que `xlen click-events` es 0: lo que haya en el stream son clics que aún no están en Postgres y se perderían.
+
+```
+docker compose exec redis redis-cli xlen click-events
+docker compose exec redis redis-cli flushall
+```
+
+O, para borrar el volumen entero, solo el de Redis (compose le pone delante el nombre del proyecto,
+la carpeta del repo; compruébalo con `docker volume ls`):
+
+```
+docker compose rm --stop --force redis
+docker volume rm sv-cortito_redis-data
+docker compose up --detach --wait
+```
+
+`pnpm test:integration` vacía Redis entre tests: si lo lanzas con la API de compose levantada,
+verás avisos `NOGROUP` del consumidor mientras vuelve a crear su grupo. No afecta a los tests (usan
+streams con nombre propio), pero los clics pendientes de la API en ese momento se pierden: no lo
+lances en medio de una prueba de carga.
+
 ## Variables de entorno
 
 La fuente de verdad es el esquema de
