@@ -1,11 +1,11 @@
 import type { Logger } from 'pino';
-import { z } from 'zod';
 import type { LinkRepository } from '../../application/ports.ts';
 import type { Click } from '../../domain/click.ts';
 import { withTimeout, type RedisClient } from '../cache/redis-client.ts';
 import { isDataOrIntegrityError, rootErrorMessage, sqlStateOf } from '../database/postgres-errors.ts';
 import { CLICK_GROUP, CLICK_STREAM, parseClickEvent } from './click-event.ts';
 import { pause, retryDelay, settlesWithin } from './retry-timing.ts';
+import { parseClaimReply, parseReadReply, type StreamEntry } from './stream-replies.ts';
 
 type Dependencies = {
   /**
@@ -50,28 +50,6 @@ export type ClickQueueConsumer = {
    */
   stop(): Promise<void>;
 };
-
-// Respuesta en crudo de XREADGROUP (RESP2): `[stream, [[id, [campo, valor, …]], …]]` por stream, o
-// null si no había nada. Una entrada pendiente que se borró del stream llega con los campos a null:
-// en crudo porque la transformación de node-redis no lo admite y lanza un TypeError.
-const readReplySchema = z
-  .array(z.tuple([z.string(), z.array(z.tuple([z.string(), z.array(z.string()).nullable()]))]))
-  .nullable();
-
-const streamEntrySchema = z.object({ id: z.string(), message: z.record(z.string(), z.string()) });
-
-// Respuesta de XAUTOCLAIM: el cursor para seguir (`0-0`: se acabó la lista) y las entradas reclamadas.
-const claimReplySchema = z.object({ nextId: z.string(), messages: z.array(streamEntrySchema.nullable()) });
-
-/** `message` null: la entrada seguía pendiente pero ya no está en el stream. */
-type StreamEntry = { id: string; message: unknown };
-
-function toMessage(fields: string[] | null): Record<string, string> | null {
-  if (fields === null) return null;
-  const message: Record<string, string> = {};
-  for (let i = 0; i + 1 < fields.length; i += 2) message[fields[i] as string] = fields[i + 1] as string;
-  return message;
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -136,13 +114,8 @@ export function clickQueueConsumer({
       ]),
       block === undefined ? commandTimeoutMs : block + readTimeoutMarginMs,
     );
-    return (
-      readReplySchema
-        .parse(reply)
-        ?.flatMap(([, entries]) =>
-          entries.map(([entryId, fields]) => ({ id: entryId, message: toMessage(fields) })),
-        ) ?? []
-    );
+    // En crudo (sendCommand) para admitir pendientes borradas del stream (stream-replies.ts).
+    return parseReadReply(reply);
   }
 
   /**
@@ -154,15 +127,13 @@ export function clickQueueConsumer({
     let cursor = '0-0';
     let claimed = 0;
     do {
-      const reply = claimReplySchema.parse(
+      const { nextId, entries } = parseClaimReply(
         await withTimeout(
           redis.xAutoClaim(stream, group, consumerName, claimIdleMs, cursor, { COUNT: batchSize }),
           commandTimeoutMs,
         ),
       );
-      cursor = reply.nextId;
-      // null: una entrada borrada del stream que seguía pendiente; Redis ya la quita de la lista.
-      const entries = reply.messages.filter((entry) => entry !== null);
+      cursor = nextId;
       if (entries.length > 0) await record(entries);
       claimed += entries.length;
     } while (cursor !== '0-0');
