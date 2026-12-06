@@ -105,6 +105,10 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 // Docker manda SIGTERM al parar: cerrar conexiones antes de salir evita peticiones cortadas.
 function shutdown(signal: NodeJS.Signals): void {
   logger.info({ signal }, 'shutting down');
+  // Tope global: Docker da 10 s de gracia antes del SIGKILL, y con Postgres colgado `pool.end()` (o
+  // una petición HTTP que no acaba) podría esperar sin fin. A los 8 s se sale con error. `unref()`:
+  // el temporizador no mantiene vivo el proceso si todo cierra antes.
+  setTimeout(() => process.exit(1), 8000).unref();
   // Primero el servidor HTTP: sin visitas nuevas, no llegan clics nuevos a la cola.
   server.close(() => {
     // Después el consumidor: termina el lote en curso (escrito y confirmado) como mucho en 5 s y

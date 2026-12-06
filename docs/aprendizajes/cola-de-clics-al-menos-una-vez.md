@@ -114,7 +114,9 @@ sequenceDiagram
 - **Apagado ordenado** ([`main.ts`](../../apps/api/src/main.ts)): `server.close` (sin visitas
   nuevas) → `consumer.stop()`, que espera al lote en curso **como mucho 5 s** y cierra su conexión →
   `destroy()` de la conexión principal → `pool.end()`. Lo que quede sin confirmar lo reclama el
-  siguiente arranque.
+  siguiente arranque. Encima, un tope global: a los 8 s de la señal el proceso sale con código 1
+  aunque algo siga esperando (Postgres colgado en `pool.end()`), antes de que Docker mate el
+  contenedor a los 10 s.
 
 ## El timeout ambiguo del productor
 
