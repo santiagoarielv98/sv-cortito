@@ -1,7 +1,8 @@
 # ADR 0009: Bot de tráfico en proceso con reloj simulado
 
 - Fecha: 2026-12-05
-- Estado: Aceptada (decisión abierta 2 de la spec v2, reversible; revisar en el PR de la versión)
+- Estado: Aceptada (decisión abierta 2 de la spec v2, reversible; revisar en el PR de la versión);
+  complementada en la v4 por un bot HTTP con k6 (ver «Revisión v4»)
 
 ## Contexto
 
@@ -91,3 +92,23 @@ avanza visita a visita.**
   con los clics por eventos; probablemente haga falta un bot HTTP que pruebe el camino completo y
   acepte la hora del servidor. También si la v3 necesita volumen y el bot secuencial es demasiado
   lento.
+
+## Revisión v4: bot HTTP con k6 junto al bot en proceso (#29 y #33)
+
+**La decisión se mantiene y se complementa**, como preveía «Cuándo revisarla»:
+
+- **El bot en proceso sigue** para rellenar analíticas creíbles con horas pasadas (su reloj simulado no
+  tiene sustituto por HTTP) y sigue escribiendo directo en Postgres, sin la cola (spec v4, fuera de
+  alcance).
+- **Nuevo: un bot HTTP con k6** ([`carga/clics.js`](../../carga/clics.js), #29) para el criterio «el
+  total del bot coincide con el contado»: envía un número fijo de visitas a `GET /:code` con la hora del
+  servidor, sin seguir la redirección, y al terminar comprueba por la API, enlace a enlace y dispositivo
+  a dispositivo, que se contó lo enviado, con una segunda consulta 5 s después. No necesita fechar
+  visitas en el pasado, así que no abre ninguna puerta en la API pública.
+- **Resultados** ([informe](../aprendizajes/prueba-de-carga-cola-de-clics.md#bot-http-visitas-enviadas-frente-a-clics-contados)):
+  escritura síncrona, 10 000 de 10 000 en la primera consulta; con la cola, 10 000 de 10 000 en 4,7 s;
+  con la cola y Redis parado a mitad, 100 000 de 100 000 en 30,6 s (6 308 escritas directo por el fallo
+  abierto). Todas con los umbrales cumplidos y confirmadas 5 s después.
+- **Límite**: para parar Redis a mano a mitad hicieron falta 100 000 visitas (con la cola, 10 000 duran
+  1,4 s). El bot no simula la caída de Redis él mismo: el paro es manual y depende del momento en que se
+  lanza.

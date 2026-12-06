@@ -1,7 +1,7 @@
 # ADR 0008: Tabla de clics junto al contador
 
 - Fecha: 2026-12-05
-- Estado: Aceptada
+- Estado: Aceptada; revisada en la v4 (id de evento y lotes, #28; escritura por lotes con carga, #33)
 - Revisa: [ADR 0003](0003-contador-atomico-de-clics-e-indices.md), que ya anunciaba esta tabla para
   la v2
 
@@ -103,3 +103,24 @@ el `UPDATE` del contador, que se mantiene.**
   visitante.
 - Descartado: una tabla aparte de eventos procesados (otra escritura por clic para lo mismo que
   hace el índice único) y deduplicar en Redis (se perdería si Redis pierde sus datos).
+
+## Revisión v4: escritura por lotes medida con carga (#33)
+
+**La decisión se mantiene.** Lo que dicen las cifras
+([informe](../aprendizajes/prueba-de-carga-cola-de-clics.md#atraso-y-ritmo-sostenido)):
+
+- **Sin perder la garantía**: en las 20 ejecuciones de carga (4 692 601 clics) y en el bot HTTP con
+  Redis parado a mitad (100 000 visitas, 6 308 escritas directo y el resto por la cola), las filas de
+  `clicks` y el contador cuadraron exactamente con las visitas. Ningún evento repetido sumó dos veces.
+- **El lote quita la contención del enlace caliente**: con la cola, el consumidor vacía ~8 800–9 100
+  eventos por segundo de un solo enlace (un `INSERT` y un `UPDATE` por lote de 100).
+- **Pero con muchos enlaces distintos el lote rinde tres veces menos**: ~2 800–2 900 eventos por segundo
+  con 1 000 enlaces. Explicación probable, no medida: un lote de 100 eventos de enlaces distintos hace
+  hasta 100 `UPDATE`, uno por enlace y en serie dentro de la transacción. Durante la carga, además, el
+  consumidor comparte proceso con la redirección y escribe mucho menos (~650 eventos por segundo en
+  `reparto`), así que el stream acumula atraso: ~2,5 minutos tras 40 s de carga máxima.
+- **Propuesta, sin decidir**: sumar todos los enlaces del lote con un solo `UPDATE links … FROM (VALUES
+…)` en orden de código (mantiene la atomicidad y el orden fijo contra interbloqueos) y medir el vaciado
+  de `reparto`. Es la alternativa «una sentencia» que este ADR ya dejaba abierta «si la v3 mide que esos
+  viajes importan».
+- **El índice cubriente** sigue sin medirse con carga: esta tanda no lo comparó.

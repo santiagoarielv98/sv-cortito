@@ -3,7 +3,7 @@
 - Fecha: 2026-11-29
 - Estado: Aceptada; revisada por [ADR 0008](0008-tabla-de-clics-junto-al-contador.md) (tabla de
   clics junto al contador); revisada el 2026-12-05 tras la prueba de carga de la v3, sin cambios
-  (ver «Revisión» al final)
+  (ver «Revisión» al final), y en la v4 con las esperas medidas (ver «Revisión v4»)
 
 ## Contexto
 
@@ -60,3 +60,25 @@ con **una sola sentencia atómica** y un **índice por `created_at` descendente*
   descarta, la decisión se mantiene. Quitar la escritura de la ruta de la redirección sigue siendo
   el plan de la v4 (eventos); medir las esperas durante el escenario `caliente` queda propuesto en
   el informe.
+
+## Revisión v4: esperas medidas y cola de clics (#33)
+
+**La decisión se mantiene** (contador en la fila, suma atómica en Postgres). Lo que dicen las cifras
+([informe](../aprendizajes/prueba-de-carga-cola-de-clics.md#dónde-espera-postgres)):
+
+- **Las esperas por bloqueo de fila ya se han visto.** Con todas las visitas al mismo enlace y sin la
+  cola, un muestreo de `pg_stat_activity` (40 muestras en 20 s, con `COMMIT` entre muestras) encontró
+  de media **7,4 de las ~10 conexiones del pool esperando `Lock` / `transactionid`**: esperan a que otra
+  transacción termine y suelte la fila del enlace. Es la contención que esta decisión aceptó. Matiz: es
+  una ejecución de diagnóstico posterior al protocolo; el muestreo de la ronda 1 se hizo en una
+  transacción larga que frenó a la mitad la ejecución que medía y cambió las esperas (sobre todo
+  `LWLock` `MultiXactOffsetSLRU`).
+- **La condición de revisión («si la prueba muestra esperas por bloqueo de fila») se cumple, y la
+  respuesta ya existe: la cola de clics** ([ADR 0012](0012-clics-por-eventos-con-redis-streams.md)). Con
+  ella, la redirección no toca la fila y el consumidor suma una vez por enlace y lote; en el mismo
+  escenario, Postgres no mostró ninguna espera de bloqueo y el p95 de la redirección bajó de 117,87 a
+  6,99 ms (medianas de 5 rondas, rangos sin solapar).
+- **Sin la cola** (por defecto, y siempre en Render) la contención sigue: el enlace caliente rinde unas
+  3 veces menos que el reparto (525,5 frente a 1 610,1 peticiones por segundo). Cambiar el contador
+  (por ejemplo, repartirlo en varias filas por enlace) no hace falta mientras la cola resuelva el caso
+  que se mide; se revisaría si la demo pública tuviera tráfico concentrado y no pudiera usar la cola.
