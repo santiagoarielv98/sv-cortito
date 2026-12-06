@@ -73,7 +73,9 @@ los tres ficheros de la v3, `CLICK_QUEUE_ENABLED=false` (escritura síncrona de 
 la v3; sin esa línea, compose activaría la cola y ya no reproducirían la v3). `--env-file`
 sustituye al `.env` de la raíz para la interpolación de `compose.yaml`, y las únicas variables que
 interpola son `LINK_CACHE_TTL_SECONDS`, `RATE_LIMIT_PER_MINUTE` y `CLICK_QUEUE_ENABLED`: por eso
-solo cambian el TTL, el límite y la cola.
+solo cambian el TTL, el límite y la cola. Diferencia que no fijan: la v3 se midió con Redis sin
+persistencia y desde la v4 compose lo ejecuta siempre con AOF `everysec`, así que los `SET` de la
+caché y los `INCR` del límite también se escriben en el AOF (efecto no medido).
 
 ```
 docker compose --env-file carga/sin-cache.env up --build --detach --wait

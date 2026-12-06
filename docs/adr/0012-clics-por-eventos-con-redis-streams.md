@@ -93,8 +93,9 @@ Opcional con `CLICK_QUEUE_ENABLED`.** Concepto completo, con diagrama de secuenc
    volumen con nombre para `/data`. Con la cola, Redis guarda clics que aún no están en Postgres:
    ya no es solo caché. Un Redis para la cola necesita además una política de memoria que no
    desaloje claves sin caducidad (`noeviction` o `volatile-*`, `docs/despliegue.md`).
-   **Límite aceptado**: si se cae la máquina o el proceso de Redis sin apagado ordenado, se pueden
-   perder hasta ~1 s de eventos aún no escritos en disco. «Sin perder clics» se garantiza ante
+   **Límite aceptado**: si se cae el sistema operativo o la máquina, se pueden perder hasta ~1 s
+   de eventos aún no volcados a disco (si solo muere el proceso de Redis, lo escrito sigue en el
+   búfer del sistema operativo y no se pierde). «Sin perder clics» se garantiza ante
    Redis no disponible en la visita, caída o reinicio de la API, Postgres no disponible y entregas
    repetidas; **no** ante esa caída concreta de Redis.
 8. **`XACK` + `XDEL` tras confirmar la transacción, sin `MAXLEN`**: el stream solo guarda lo

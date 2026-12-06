@@ -62,7 +62,8 @@ coste y la app se comporta exactamente como en la v2 (`render.yaml` no cambia). 
 local con `docker compose` y en el CI.
 
 Si algún día se quiere caché en la demo pública, basta con un Redis alojado y añadir `REDIS_URL`
-en **Environment**. Si Redis cae, la redirección sigue leyendo de Postgres (fallo abierto).
+en **Environment**. Si Redis cae, la redirección sigue leyendo de Postgres (fallo abierto). Un
+Redis para la cola necesita más que uno de caché: ver «Cola de clics: opcional y fuera de Render».
 
 ## Cola de clics: opcional y fuera de Render
 
@@ -75,8 +76,9 @@ Un Redis para la cola no es un Redis de caché: guarda clics que todavía no est
 de activarla contra un Redis alojado, comprueba que tiene:
 
 - **Persistencia** (AOF, como en compose). Sin ella, un reinicio de Redis pierde los clics
-  pendientes. Con `appendfsync everysec`, una caída de la máquina o del proceso de Redis sin
-  apagado ordenado puede perder hasta ~1 s de eventos: es el límite aceptado en el ADR 0012.
+  pendientes. Con `appendfsync everysec`, una caída del sistema operativo o de la máquina
+  puede perder hasta ~1 s de eventos (si solo muere el proceso de Redis, lo escrito sigue en el
+  búfer del sistema y no se pierde): es el límite aceptado en el ADR 0012.
 - **Una política de memoria que no desaloje claves sin caducidad**: `noeviction` o una `volatile-*`
   (`volatile-lru`, `volatile-ttl`…). El stream `click-events` no caduca; con `allkeys-*`, Redis
   podría borrarlo al llenarse la memoria y los clics pendientes se perderían sin aviso. Con
@@ -145,7 +147,7 @@ arranca y dice cuál.
 | `PORT`                   | No          | `3000`                  | Puerto en el que escucha la API                                                                                                                                                                                                        |
 | `LOG_LEVEL`              | No          | `info`                  | Nivel de log de pino (`fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`)                                                                                                                                                    |
 | `WEB_DIST_DIR`           | No          | Sin definir             | Carpeta con la web compilada que sirve la API; la imagen Docker ya la define                                                                                                                                                           |
-| `REDIS_URL`              | No          | Sin definir             | Redis para la caché de enlaces (`redis://` o `rediss://`). Sin ella no hay caché, como en la v2                                                                                                                                        |
+| `REDIS_URL`              | No          | Sin definir             | Redis para la caché de enlaces, el límite de visitas y la cola de clics (`redis://` o `rediss://`). Sin ella no hay caché; el límite (>0) y la cola (`true`) la exigen o la API no arranca                                             |
 | `LINK_CACHE_TTL_SECONDS` | No          | `300`                   | Segundos que un enlace se queda en la caché. `0` la desactiva aunque haya `REDIS_URL` (entero, mínimo 0)                                                                                                                               |
 | `RATE_LIMIT_PER_MINUTE`  | No          | `0`                     | Visitas por minuto y cliente (IP del socket) a la redirección; al superarlo, 429. `0` lo desactiva. Mayor que 0 exige `REDIS_URL` o la API no arranca                                                                                  |
 | `CLICK_QUEUE_ENABLED`    | No          | `false`                 | `true`: la redirección publica el clic en un stream de Redis y un consumidor de la propia API lo escribe en Postgres después (si Redis falla, se escribe directo). Solo `true` o `false`; `true` exige `REDIS_URL` o la API no arranca |
