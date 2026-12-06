@@ -14,8 +14,13 @@ La primera rama sería **AWS Amplify**.
 
 ## Cómo se organiza
 
-- Antes de empezar, una etiqueta en `main` (`v4.0.0`) como punto de partida común: todas las ramas
-  salen de ahí y se comparan contra ella.
+- Antes de empezar, una etiqueta en `main` (`v0.4.0`) como punto de partida común: todas las ramas
+  salen de ahí y se comparan contra ella. Numeración con [SemVer](https://semver.org/lang/es/):
+  `0.x` mientras la API pueda romper (la v5 con cuentas la cambia), y la versión N del roadmap es
+  la `0.N.0`. Las anteriores se etiquetan sobre el merge de cada versión: `v0.1.0` (cierre de la
+  v1, `b3790cb`), `v0.2.0` (`5bfbf27`), `v0.3.0` (`cb49026`) y `v0.4.0` (`main` tras la v4).
+  `1.0.0` queda para cuando la API se dé por estable. Si la v5 llega a `main` antes de crear una
+  rama, esa rama puede salir de `v0.5.0`; lo dice su `ARQUITECTURA.md`.
 - Una rama por arquitectura: `arq/amplify`, `arq/ec2-terraform`, `arq/serverless`… Prefijo `arq/`
   para distinguirlas de las ramas cortas que sí se fusionan (`feat/`, `fix/`…).
 - Cada rama lleva en su raíz un `ARQUITECTURA.md` con:
@@ -51,19 +56,23 @@ zonas (~250–400) y multirregión con DynamoDB Global Tables (~500 o más).
 
 ## Notas para `arq/amplify` (a confirmar con la documentación de Amplify antes de empezar)
 
-- **La web** (Vite) encaja directamente en Amplify Hosting: build y despliegue desde la rama.
-- **La API** no encaja tal cual: Amplify Gen 2 orienta el backend a funciones (Lambda) y datos
-  gestionados (DynamoDB vía AppSync), no a un servidor Node que corre siempre. Hay dos caminos:
-  1. Amplify solo para la web, apuntando a la API que ya existe: aprende poco, cambia poco.
-  2. Backend de Amplify: la redirección y el alta como funciones, los enlaces y los clics en
-     DynamoDB. Es en la práctica la rama `arq/serverless` con las herramientas de Amplify.
-- **La redirección `/:code`** tiene que llegar a una función; hay que ver cómo lo resuelven las
-  reglas de reescritura de Amplify Hosting.
-- **La cola de clics** de la v4 no tiene equivalente directo: habría que decidir entre escribir el
-  clic en la función, mandarlo a SQS o perderlo de vista con un contador en DynamoDB.
-- **La clave de administración** podría pasar a Cognito, que Amplify trae integrado.
+Decidido (2026-12-06): **rediseño completo al estilo Amplify**, no solo alojar la web. Es para
+aprender, así que vale cambiar lo que haga falta aunque no sea lo más adecuado para la app.
 
-Primer paso cuando se retome: un ADR en la rama que elija entre los caminos 1 y 2.
+- **La web** (Vite) en Amplify Hosting: build y despliegue desde la rama.
+- **El backend con Amplify Gen 2:** la redirección y el alta como funciones (Lambda), los enlaces y
+  los clics en DynamoDB (vía AppSync o desde las funciones). Postgres y Redis desaparecen.
+- **Cuentas con Cognito:** email y Google, con el mismo modelo que la idea v5 de `main`
+  ([cuentas y demo](v5-cuentas-y-demo.md)). Así se compara una librería de auth propia contra el
+  servicio gestionado.
+- **Tráfico de la demo:** el bot como Lambda programada con EventBridge contra la cuenta demo.
+- **La redirección `/:code`** tiene que llegar a una función: hay que ver cómo lo resuelven las
+  reglas de reescritura de Amplify Hosting.
+- **La cola de clics** de la v4 no tiene equivalente directo: escribir el clic en la función,
+  mandarlo a SQS o usar DynamoDB Streams. Se decide en el ADR de la rama.
+
+Primer paso cuando se retome: el ADR de la rama con el diseño de datos en DynamoDB (claves de
+partición para enlaces, clics y estadísticas), que es lo que más cambia respecto a Postgres.
 
 ## Fuera de alcance de esta idea
 
