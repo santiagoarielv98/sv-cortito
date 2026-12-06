@@ -44,6 +44,8 @@ services:
       # Visitas por minuto y cliente a la redirección. El e2e hace menos de 50; la prueba de carga
       # lo pone a 0 (carga/*-cache.env) o lo baja para provocar el 429 (carga/limite.env).
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-600}
+      # Cola de clics (v4). Desactivada de momento: la activa el ticket que adapta el e2e.
+      CLICK_QUEUE_ENABLED: ${CLICK_QUEUE_ENABLED:-false}
     ports:
       - '3000:3000'
     depends_on:

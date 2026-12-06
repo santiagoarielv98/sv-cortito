@@ -55,10 +55,11 @@ como tu usuario.
 ## Comparar sin caché y con caché
 
 `sin-cache.env` (`LINK_CACHE_TTL_SECONDS=0`) y `con-cache.env` (`LINK_CACHE_TTL_SECONDS=300`)
-eligen la configuración sin editar `compose.yaml`; los dos ponen `RATE_LIMIT_PER_MINUTE=0`.
+eligen la configuración sin editar `compose.yaml`; los dos ponen `RATE_LIMIT_PER_MINUTE=0`, y
+los tres ficheros, `CLICK_QUEUE_ENABLED=false` (escritura síncrona de los clics, como en la v3).
 `--env-file` sustituye al `.env` de la raíz para la interpolación de `compose.yaml`, y las únicas
-variables que interpola son `LINK_CACHE_TTL_SECONDS` y `RATE_LIMIT_PER_MINUTE`: por eso solo
-cambian el TTL y el límite.
+variables que interpola son `LINK_CACHE_TTL_SECONDS`, `RATE_LIMIT_PER_MINUTE` y
+`CLICK_QUEUE_ENABLED`: por eso solo cambian el TTL, el límite y la cola.
 
 ```
 docker compose --env-file carga/sin-cache.env up --build --detach --wait
