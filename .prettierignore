@@ -5,6 +5,8 @@ pnpm-lock.yaml
 apps/api/drizzle/meta
 test-results
 playwright-report
+# Salida de k6, no se formatea
+carga/resultados
 # Skills de terceros (mattpocock/skills, MIT): se copian tal cual para poder actualizarlas
 .claude/skills
 # Permisos del bucle: los edita y revisa solo Santiago, los agentes no pueden reformatearlos

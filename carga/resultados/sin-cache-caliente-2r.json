@@ -1,0 +1,151 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "responde 302": {
+                    "name": "responde 302",
+                    "path": "::responde 302",
+                    "id": "89648d8991603754c0a91aaae55c6c68",
+                    "passes": 16246,
+                    "fails": 0
+                }
+            }
+    },
+    "metrics": {
+        "checks": {
+            "passes": 16246,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "data_received": {
+            "count": 9699628,
+            "rate": 241740.47716400845
+        },
+        "http_req_duration": {
+            "med": 120.397294,
+            "p(95)": 164.87767429999997,
+            "p(99)": 193.10943489999997,
+            "avg": 123.25739291272251,
+            "max": 269.647029
+        },
+        "http_req_blocked": {
+            "p(95)": 0.005361,
+            "p(99)": 0.00895879999999984,
+            "avg": 0.02930215627500457,
+            "max": 24.923562,
+            "med": 0.002916
+        },
+        "http_req_tls_handshaking": {
+            "max": 0,
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0
+        },
+        "http_reqs{scenario:medicion}": {
+            "count": 11959,
+            "rate": 298.050024846765,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "http_req_sending": {
+            "med": 0.009638,
+            "p(95)": 0.03872399999999999,
+            "p(99)": 0.05019941999999998,
+            "avg": 0.01607903194435894,
+            "max": 1.050199
+        },
+        "http_req_waiting": {
+            "avg": 123.13462609374044,
+            "max": 269.482451,
+            "med": 120.296528,
+            "p(95)": 164.74331349999994,
+            "p(99)": 192.95448643999995
+        },
+        "http_reqs": {
+            "count": 16247,
+            "rate": 404.91836722847984
+        },
+        "iteration_duration": {
+            "med": 120.5661515,
+            "p(95)": 165.04929975,
+            "p(99)": 193.25189344999998,
+            "avg": 123.42118938304786,
+            "max": 269.790204
+        },
+        "http_req_failed{scenario:medicion}": {
+            "fails": 11959,
+            "passes": 0,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "iterations": {
+            "count": 16246,
+            "rate": 404.8934445740065
+        },
+        "data_sent": {
+            "count": 1153715,
+            "rate": 28753.640305718323
+        },
+        "http_req_receiving": {
+            "med": 0.104619,
+            "p(95)": 0.16126829999999998,
+            "p(99)": 0.19522821999999979,
+            "avg": 0.10668778703760647,
+            "max": 0.943972
+        },
+        "http_req_duration{scenario:medicion}": {
+            "med": 122.632836,
+            "p(95)": 167.61717190000002,
+            "p(99)": 196.61224048,
+            "avg": 125.45656540488288,
+            "max": 269.647029,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 16247,
+            "value": 0
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(99)": 193.10943489999997,
+            "avg": 123.25739291272251,
+            "max": 269.647029,
+            "med": 120.397294,
+            "p(95)": 164.87767429999997
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0.02342774555302517,
+            "max": 23.550652
+        },
+        "vus": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "t16Umtl"
+        ]
+    }
+}

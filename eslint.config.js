@@ -15,4 +15,6 @@ export default defineConfig(
   },
   { files: ['apps/web/**/*.{ts,tsx}'], extends: [reactHooks.configs.flat['recommended-latest']] },
   { files: ['**/*.js'], extends: [tseslint.configs.disableTypeChecked] },
+  // Scripts de k6: corren en el runtime de k6, no en Node, con sus propios globales.
+  { files: ['carga/**/*.js'], languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly' } } },
 );

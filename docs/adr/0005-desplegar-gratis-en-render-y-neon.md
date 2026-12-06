@@ -1,7 +1,8 @@
 # ADR 0005: Desplegar gratis en Render y Neon
 
 - Fecha: 2026-11-29
-- Estado: Aceptada
+- Estado: Aceptada; revisada el 2026-12-05 tras las pruebas de carga de la v3, sin cambios (ver
+  «Revisión» al final)
 
 ## Contexto
 
@@ -50,3 +51,21 @@ Límites del plan gratuito (documentación oficial consultada el 2026-11-29):
   las condiciones de dos planes gratuitos que pueden cambiar.
 - Cuándo revisarla: en la v3, si hace falta un entorno estable para medir; o si cambian los
   planes gratuitos.
+
+## Revisión 2026-12-05: pruebas de carga de la v3 (#22 y #24)
+
+**La decisión no cambia.** Las pruebas de carga de la v3 se hicieron en local, con
+`docker compose` y k6 en la misma máquina de escritorio
+([informe](../aprendizajes/prueba-de-carga-y-percentiles.md#informe-sin-caché-contra-con-caché-24)):
+
+- **Medir en local bastó para descartar una mejora grande** de la caché en el mismo commit: 12
+  ejecuciones válidas con 0 % de errores, y las comprobadas con la ley de Little cuadran. **No
+  bastó para medir una del 8–15 %**.
+- **Pero muestra el límite de una máquina compartida**: una ronda salió perturbada por algo de
+  fuera de los contenedores que no se pudo identificar, y hubo que descartarla y repetirla.
+  Además, la configuración sin caché rindió menos que la línea base de la v2 con el mismo código
+  de redirección, sin explicación. Con 3 rondas en esta máquina, diferencias del 8–15 % no se
+  distinguen del ruido.
+- Si una versión futura necesita separar diferencias de ese tamaño, el informe propone más rondas
+  o una máquina dedicada (un entorno temporal, no el despliegue de la demo). Eso no afecta a dónde
+  se publica la demo.

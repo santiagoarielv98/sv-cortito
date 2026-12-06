@@ -11,7 +11,9 @@ apps/api/src/
   domain/          ShortCode, Link, Result: puro, sin dependencias
   application/     casos de uso (createLink, resolveLink, listLinks) y puertos
   infrastructure/  http (Hono + OpenAPI, sirve la web) · database (Drizzle, migraciones)
-  test-support/    repositorio en memoria, app de pruebas, setup de integración
+                   cache · rate-limit (Redis opcional, ADR 0010 y 0011)
+                   · cache (Redis opcional: decorador cache-aside del repositorio, ADR 0010)
+  test-support/    repositorio en memoria, app de pruebas, setup de integración, Redis de pruebas
   main.ts          composition root · migrate.ts: aplica migraciones
 apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
 apps/web/src/      React + Vite por features (session, links) · lib/api.ts · styles/tokens.css
@@ -31,11 +33,11 @@ docs/agents/        config de las skills de Pocock (tracker, etiquetas, glosario
 ## Comandos
 
 ```
-docker compose up --build   # todo: Postgres + API en :3000
-docker compose up -d db     # solo Postgres, para pnpm dev y los tests de integración
+docker compose up --build      # todo: Postgres + Redis + API en :3000
+docker compose up -d db redis  # Postgres y Redis, para pnpm dev y los tests de integración
 pnpm dev                    # API :3000 + Vite :5173 con recarga (lee .env)
 pnpm check                  # el gate: typecheck + lint + prettier + tests unitarios
-pnpm test:integration       # *.integration.test.ts contra Postgres real (aplica migraciones)
+pnpm test:integration       # *.integration.test.ts contra Postgres y Redis reales (aplica migraciones)
 pnpm test:e2e               # Playwright + axe contra docker compose (levantarlo antes)
 pnpm build                  # build de la web
 ```
@@ -51,7 +53,8 @@ pnpm build                  # build de la web
   `domain/short-code.ts`; si no, un alias podría taparla. La redirección `/:code` va la última.
 - Cada concepto nuevo deja ADR si hay decisión, diagrama en el README y nota en
   `docs/aprendizajes/`.
-- Nada de caché, rate limiting, bot de tráfico ni eventos en la v1 (ver roadmap).
+- Clics por eventos (cola) en la v4 (ver roadmap). La caché y el límite de visitas son
+  opcionales por variables de entorno (ADR 0010 y 0011); el despliegue de Render no los tiene.
 - **No crear recursos en AWS** (`terraform apply`, `deploy-aws.yml`) sin que Santiago lo pida.
 - Nada personal en el código (licencia MIT, se puede clonar): URLs, claves y repos van por
   variables de entorno o `*.example`.

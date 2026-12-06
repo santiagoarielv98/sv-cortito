@@ -9,7 +9,7 @@ import type { ListLinks } from '../../application/list-links.ts';
 import type { ResolveLink } from '../../application/resolve-link.ts';
 import { errorBody } from './errors.ts';
 import { registerLinkRoutes } from './link-routes.ts';
-import { registerRedirectRoute } from './redirect-route.ts';
+import { registerRedirectRoute, type RateLimit } from './redirect-route.ts';
 import { registerWebRoutes } from './web-routes.ts';
 
 export type AppDependencies = {
@@ -23,6 +23,8 @@ export type AppDependencies = {
   logger: Logger;
   /** Carpeta con el build de apps/web. Sin ella, la API funciona sin interfaz (tests, desarrollo). */
   webDistDir?: string | null;
+  /** Límite de visitas de la redirección `/:code`. Sin él, no hay límite (como en la v2). */
+  rateLimit?: RateLimit | null;
 };
 
 export function createApp(deps: AppDependencies): OpenAPIHono {

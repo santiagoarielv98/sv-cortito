@@ -1,5 +1,6 @@
 // Páginas para personas (las abre el navegador al seguir un enlace), no respuestas JSON.
-// No incluyen nada que venga de la petición: así no hay riesgo de inyectar HTML.
+// No incluyen nada que venga de la petición: así no hay riesgo de inyectar HTML (los segundos de la
+// página 429 son un número que calcula el servidor).
 
 function page(title: string, message: string): string {
   return `<!doctype html>
@@ -33,3 +34,10 @@ function page(title: string, message: string): string {
 
 export const notFoundPage = page('Este enlace no existe', 'Revisa que esté bien escrito.');
 export const expiredPage = page('Este enlace caducó', 'Quien lo creó le puso fecha de caducidad y ya pasó.');
+export function tooManyRequestsPage(retryAfterSeconds: number): string {
+  const wait = retryAfterSeconds === 1 ? '1 segundo' : `${String(retryAfterSeconds)} segundos`;
+  return page(
+    'Demasiadas visitas',
+    `Has abierto muchos enlaces en poco tiempo. Vuelve a intentarlo dentro de ${wait}.`,
+  );
+}

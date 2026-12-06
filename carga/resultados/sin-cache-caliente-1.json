@@ -1,0 +1,151 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+                "responde 302": {
+                    "fails": 0,
+                    "name": "responde 302",
+                    "path": "::responde 302",
+                    "id": "89648d8991603754c0a91aaae55c6c68",
+                    "passes": 15375
+                }
+            }
+    },
+    "metrics": {
+        "http_req_receiving": {
+            "max": 1.625566,
+            "med": 0.110444,
+            "p(95)": 0.17225225,
+            "p(99)": 0.20153425,
+            "avg": 0.11344677777055139
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        },
+        "http_req_duration": {
+            "avg": 130.28493708461264,
+            "max": 486.894901,
+            "med": 123.2253675,
+            "p(95)": 190.26541550000002,
+            "p(99)": 256.35406875
+        },
+        "http_reqs": {
+            "count": 15376,
+            "rate": 383.2233386541408
+        },
+        "http_req_blocked": {
+            "med": 0.003026,
+            "p(95)": 0.00575125,
+            "p(99)": 0.015345999999999999,
+            "avg": 0.1031150883194586,
+            "max": 78.547784
+        },
+        "http_req_waiting": {
+            "med": 123.0887955,
+            "p(95)": 189.9814905,
+            "p(99)": 255.819408,
+            "avg": 130.13322047209897,
+            "max": 485.416654
+        },
+        "checks": {
+            "passes": 15375,
+            "fails": 0,
+            "thresholds": {
+                "rate==1": false
+            },
+            "value": 1
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 190.26541550000002,
+            "p(99)": 256.35406875,
+            "avg": 130.28493708461264,
+            "max": 486.894901,
+            "med": 123.2253675
+        },
+        "http_req_connecting": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0.09802418541883456,
+            "max": 78.443728,
+            "med": 0
+        },
+        "http_req_sending": {
+            "med": 0.0102,
+            "p(95)": 0.039438,
+            "p(99)": 0.05502675,
+            "avg": 0.038269834742455655,
+            "max": 36.886518
+        },
+        "iterations": {
+            "count": 15375,
+            "rate": 383.1984151799827
+        },
+        "http_req_failed{scenario:medicion}": {
+            "passes": 0,
+            "fails": 11885,
+            "thresholds": {
+                "rate==0": false
+            },
+            "value": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 15376,
+            "value": 0
+        },
+        "vus": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "data_sent": {
+            "count": 1091874,
+            "rate": 27213.293422844126
+        },
+        "http_req_duration{scenario:medicion}": {
+            "p(95)": 174.4097504,
+            "p(99)": 212.45230727999996,
+            "avg": 126.0224786885993,
+            "max": 486.894901,
+            "med": 121.321944,
+            "thresholds": {
+                "max>=0": false
+            }
+        },
+        "http_reqs{scenario:medicion}": {
+            "count": 11885,
+            "rate": 296.2154903683964,
+            "thresholds": {
+                "count>=0": false
+            }
+        },
+        "data_received": {
+            "count": 9179641,
+            "rate": 228788.54524365475
+        },
+        "iteration_duration": {
+            "med": 123.356409,
+            "p(95)": 190.98414549999998,
+            "p(99)": 258.9753147800001,
+            "avg": 130.52784259811352,
+            "max": 487.646812
+        },
+        "http_req_tls_handshaking": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0,
+            "max": 0,
+            "med": 0
+        }
+    },
+    "setup_data": {
+        "codes": [
+            "yp9bGcX"
+        ]
+    }
+}
