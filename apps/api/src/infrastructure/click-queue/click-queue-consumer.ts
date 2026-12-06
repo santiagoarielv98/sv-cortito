@@ -5,6 +5,7 @@ import type { Click } from '../../domain/click.ts';
 import { withTimeout, type RedisClient } from '../cache/redis-client.ts';
 import { isDataOrIntegrityError, rootErrorMessage, sqlStateOf } from '../database/postgres-errors.ts';
 import { CLICK_GROUP, CLICK_STREAM, parseClickEvent } from './click-event.ts';
+import { pause, retryDelay, settlesWithin } from './retry-timing.ts';
 
 type Dependencies = {
   /**
@@ -62,35 +63,6 @@ type StreamEntry = { id: string; message: unknown };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Pausa tras `failures` fallos seguidos: la inicial, doblada en cada fallo, hasta el máximo. Con
- * Postgres o Redis caídos mucho rato, el bucle no los martillea; al volver, tarda como mucho el máximo.
- */
-export function retryDelay({
-  failures,
-  initialMs,
-  maxMs,
-}: {
-  failures: number;
-  initialMs: number;
-  maxMs: number;
-}): number {
-  return Math.min(initialMs * 2 ** (failures - 1), maxMs);
-}
-
-/** Espera a que la promesa termine, como mucho `ms`. No lanza: solo se usa para esperar. */
-async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  try {
-    await Promise.race([promise.catch(() => undefined), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /**
@@ -240,27 +212,17 @@ export function clickQueueConsumer({
   // comprobación tras el error por siempre falsa.
   const isStopped = (): boolean => !isRunning;
   let loop: Promise<void> | null = null;
+  // La pausa en curso, para que stop() la corte.
   let wakeUp: (() => void) | null = null;
-
-  function pause(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(done, ms);
-      wakeUp = () => {
-        clearTimeout(timer);
-        done();
-      };
-      function done(): void {
-        wakeUp = null;
-        resolve();
-      }
-    });
-  }
 
   async function pauseBeforeRetrying(delayMs: number): Promise<void> {
     // En `debug` (no sale con el nivel por defecto): cada vuelta fallida, para diagnosticar una racha
     // larga sin llenar el log, y la señal que esperan los tests en vez de un `sleep`.
     logger.debug({ delayMs }, 'click queue consumer waiting before retrying');
-    await pause(delayMs);
+    const current = pause(delayMs);
+    wakeUp = current.wakeUp;
+    await current.finished;
+    wakeUp = null;
   }
 
   async function run(): Promise<void> {
