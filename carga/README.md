@@ -3,6 +3,8 @@
 Script de [k6](https://grafana.com/docs/k6/latest/) que mide `GET /:code` contra la app de
 `docker compose`. k6 no se instala: corre en el servicio `k6` de `compose.yaml` (perfil `carga`,
 versión fijada), que monta esta carpeta en `/carga`. Método y resultados en `docs/aprendizajes/`.
+El bot HTTP que compara visitas enviadas con clics contados (`clics.js`) tiene su propia sección,
+[más abajo](#bot-http-de-clics-visitas-enviadas-frente-a-clics-contados).
 
 ## Qué hace
 
@@ -121,6 +123,74 @@ y verá menos 302; sigue siendo válida, pero para ver el reparto 100/50 espera 
 
 No lances `pnpm test:integration` en medio de una tanda: los tests de integración truncan las
 tablas de la misma base de datos y cambiarían las condiciones entre ejecuciones.
+
+## Bot HTTP de clics: visitas enviadas frente a clics contados
+
+`clics.js` convierte «el total del bot coincide con el contado» en una comprobación de un solo
+comando. No mide latencia: envía un número fijo de visitas a la redirección y, al terminar,
+comprueba por la API que cada enlace contó exactamente las que recibió.
+
+Por qué existe junto al bot en proceso (`pnpm --filter @sv-cortito/api bot`, ADR 0009): aquel
+llama a los casos de uso con un reloj simulado para rellenar analíticas creíbles (países, horas),
+pero no pasa por HTTP. Este recorre el camino completo de una visita real (`GET /:code`, con la
+hora del servidor), que es el que cambia la cola de eventos de la v4. Los dos se quedan.
+
+Qué hace:
+
+- `setup()` crea 100 enlaces con `POST /api/links` (destinos `https://example.com/carga/clics/…`).
+- Escenario `shared-iterations`: 20 VU se reparten 10 000 visitas (`-e VISITAS=…` y `-e VUS=…`
+  para cambiarlos). Cada iteración tiene un número único en toda la prueba
+  (`exec.scenario.iterationInTest`): va al enlace `iteración % 100` con el `User-Agent` de ejemplo
+  del dispositivo `⌊iteración / 100⌋ % 4` (desktop, mobile, tablet, other; los mismos del bot en
+  proceso). Con 10 000 visitas, cada enlace recibe 100: 25 de cada dispositivo. Así el resultado
+  esperado se calcula sin compartir contadores entre VU.
+- No sigue la redirección y exige `302` en todas.
+- `teardown()` consulta `GET /api/links/{code}/stats` de los 100 enlaces cada segundo hasta que
+  cuadran o pasan 60 s, registra las comprobaciones (etiquetadas `fase:teardown`) e imprime cuánto
+  tardó en cuadrar: `Clics cuadrados en … ms (n consulta(s))`. Con la escritura síncrona debe
+  cuadrar en la primera consulta; con la cola, lo que tarde el consumidor.
+
+Con la app levantada con el límite de visitas a 0 (son 10 000 visitas desde una IP):
+
+```
+docker compose --env-file carga/con-cache.env up --build --detach --wait
+docker compose --profile carga run --rm --no-deps k6 run --summary-export resultados/clics-sincrono-1.json clics.js
+```
+
+Umbrales (la ejecución es válida solo si se cumplen todos; si no, k6 termina con código 99):
+
+| Umbral                                    | Qué significa                                                                                                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks` `rate==1`                        | Todas las comprobaciones, las de las visitas y las del `teardown()`, se cumplen.                                                                               |
+| `checks{fase:visitas}` `rate==1`          | Todas las visitas respondieron `302`.                                                                                                                          |
+| `checks{fase:teardown}` `rate==1`         | Por enlace: `totalClicks` (el contador) y la suma de `byDevice` (las filas de `clicks`) iguales a sus visitas, y `byDevice` igual al reparto; y la suma total. |
+| `http_req_failed{fase:visitas}` `rate==0` | Ninguna visita con un estado distinto de `302`.                                                                                                                |
+| `visitas_302` `count==VISITAS`            | Se enviaron exactamente las visitas pedidas y todas fueron `302`. Junto con la suma total del `teardown()`: contados = 302 enviadas.                           |
+
+En la salida, las cinco comprobaciones aparecen con su nombre; si alguna falla, k6 dice cuántos
+enlaces no cuadran y el `teardown()` imprime el detalle de los cinco primeros (esperado frente a
+recibido). En el JSON, `checks{fase:teardown}` tiene `passes` (301 en una ejecución válida: 3 por
+enlace más la suma total) y `fails` (0).
+
+Comprobar que el `teardown()` hace fallar la ejecución: `-e ESPERADAS_DE_MAS=1` suma una visita
+esperada a cada enlace sin enviarla. La ejecución espera los 60 s, falla las 301 comprobaciones del
+`teardown()` y termina con código 99. Ese resumen no es una medición: no lo guardes.
+
+### Ejecuciones
+
+| Fichero                            | Fecha      | Commit    | Escritura | Resultado                                                                                                                                               |
+| ---------------------------------- | ---------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resultados/clics-sincrono-1.json` | 2026-12-06 | `0675a03` | Síncrona  | Código 0, todos los umbrales cumplidos. 10 000 × 302, 10 301/10 301 comprobaciones. Cuadró en 115 ms, a la primera consulta. 10 000 contados de 10 000. |
+
+Entorno: Docker Desktop en Windows 11, `con-cache.env` (caché a 300 s, límite a 0), sin cola (aún
+no existe). Filas al empezar: 100 enlaces y 10 000 clics; al acabar, 200 y 20 000 (+100 y +10 000,
+lo enviado). Las visitas tardaron 6,7 s (unas 1 450 por segundo).
+
+Comprobación del `teardown()` (sin JSON guardado), el mismo día y con el mismo commit: con
+`-e ESPERADAS_DE_MAS=1` (10 000 visitas) y con `-e VISITAS=1000 -e ESPERADAS_DE_MAS=1`, las dos
+terminaron con código 99: `checks` y `checks{fase:teardown}` cruzados (301 fallos de 301), mientras
+`checks{fase:visitas}`, `http_req_failed{fase:visitas}` y `visitas_302` se cumplían. Es decir, las
+comprobaciones del `teardown()` entran en el umbral de `checks`.
 
 ## Cómo leer el resumen
 
