@@ -11,7 +11,8 @@ apps/api/src/
   domain/          ShortCode, Link, Result: puro, sin dependencias
   application/     casos de uso (createLink, resolveLink, listLinks) y puertos
   infrastructure/  http (Hono + OpenAPI, sirve la web) · database (Drizzle, migraciones)
-                   cache (decorador cache-aside, ADR 0010) · rate-limit (ADR 0011): Redis opcional
+                   cache (decorador cache-aside, ADR 0010) · rate-limit (ADR 0011)
+                   click-queue (cola de clics en Redis Streams, ADR 0012): Redis opcional
   test-support/    repositorio en memoria, app de pruebas, setup de integración, Redis de pruebas
   main.ts          composition root · migrate.ts: aplica migraciones
 apps/api/drizzle/  migraciones SQL generadas (`pnpm --filter @sv-cortito/api db:generate`)
@@ -52,8 +53,9 @@ pnpm build                  # build de la web
   `domain/short-code.ts`; si no, un alias podría taparla. La redirección `/:code` va la última.
 - Cada concepto nuevo deja ADR si hay decisión, diagrama en el README y nota en
   `docs/aprendizajes/`.
-- Clics por eventos (cola) en la v4 (ver roadmap). La caché y el límite de visitas son
-  opcionales por variables de entorno (ADR 0010 y 0011); el despliegue de Render no los tiene.
+- La cola de clics existe y es opcional (`CLICK_QUEUE_ENABLED`, ADR 0012): activa en compose y
+  fuera de Render. La caché y el límite de visitas son opcionales por variables de entorno
+  (ADR 0010 y 0011); el despliegue de Render no los tiene.
 - **No crear recursos en AWS** (`terraform apply`, `deploy-aws.yml`) sin que Santiago lo pida.
 - Nada personal en el código (licencia MIT, se puede clonar): URLs, claves y repos van por
   variables de entorno o `*.example`.
