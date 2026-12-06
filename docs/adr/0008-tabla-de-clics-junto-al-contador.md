@@ -76,3 +76,30 @@ el `UPDATE` del contador, que se mantiene.**
   - Las reglas del clasificador son heurísticas: un navegador raro puede caer en `other`.
 - Cuándo revisarla: si la prueba de carga de la v3 muestra que la transacción es el cuello de
   botella, o en la v4, cuando los clics vayan por eventos.
+
+## Revisión v4: id de evento y registro en lotes (#28)
+
+**La decisión se mantiene** (tabla de clics, contador, una transacción, nada de IP ni
+`User-Agent`). Cambia cómo se escribe, para preparar la cola de clics de la v4 (spec
+`docs/specs/v4.md`; la decisión de la cola irá en el ADR 0012):
+
+- **Columna `event_id uuid` nula con índice único `clicks_event_id_idx`** (migración
+  `0002_add_click_event_id`). Cada clic lleva un id que genera el caso de uso de la redirección
+  en el momento de la visita (`generateEventId`, `crypto.randomUUID` en `main.ts`). Es nula porque
+  las filas anteriores no tienen id, y Postgres admite varios nulos en un índice único.
+- **Por qué**: una cola que entrega «al menos una vez» puede escribir el mismo clic dos veces
+  (reintento tras un fallo, consumidor caído antes de confirmar, timeout ambiguo del productor).
+  Con un id que nace en la visita, `INSERT … ON CONFLICT (event_id) DO NOTHING` ignora la
+  repetición y el clic cuenta una vez. El id de la entrada de Redis no sirve: nace en Redis y la
+  escritura directa del fallo abierto no lo tendría.
+- **El puerto cambia `recordClick(click)` por `recordClicks(clicks)`**: un lote en una
+  transacción. Inserta las filas ordenadas por `event_id`, suma a cada enlace solo las filas
+  insertadas de verdad (`RETURNING`) con un `UPDATE … SET clicks = clicks + n` por enlace, en orden
+  de código. Los dos órdenes fijos evitan que dos lotes simultáneos se interbloqueen. La redirección
+  llama con un lote de uno; el consumidor de la cola, con lotes de hasta 100.
+- **Se mantiene la garantía original**: si falla una sentencia, no queda nada del lote (ni filas ni
+  contador). Lo comprueban los tests de integración del repositorio.
+- **Sigue sin guardarse IP ni `User-Agent`**: el id de evento es aleatorio y no dice nada del
+  visitante.
+- Descartado: una tabla aparte de eventos procesados (otra escritura por clic para lo mismo que
+  hace el índice único) y deduplicar en Redis (se perdería si Redis pierde sus datos).
