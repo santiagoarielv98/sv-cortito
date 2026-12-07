@@ -56,6 +56,11 @@ zonas (~250–400) y multirregión con DynamoDB Global Tables (~500 o más).
 
 ## Notas para `arq/amplify` (a confirmar con la documentación de Amplify antes de empezar)
 
+> **Actualización 2026-12-07:** el 2026-11-30 AWS lanzó un Amplify nuevo (Gen 3, Postgres + Better
+> Auth + RLS, sin CDK) y Gen 2 deja de ser su recomendación para apps nuevas. Estas notas asumían
+> Gen 2. La [investigación](investigacion-amplify-cdk-agentes.md) propone separar `arq/amplify`
+> (Gen 3) de una rama `arq/cdk` (CDK puro serverless); se decide antes de crear la rama.
+
 Decidido (2026-12-06): **rediseño completo al estilo Amplify**, no solo alojar la web. Es para
 aprender, así que vale cambiar lo que haga falta aunque no sea lo más adecuado para la app.
 
