@@ -1,8 +1,8 @@
 # Roadmap · sv-cortito
 
-> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 · v4 · 2026-12-06.
-> Acortador de enlaces
-> con analíticas. Lo que lo hace serio: medir, optimizar y demostrarlo con números.
+> v1 · 2026-11-29 · v2 · 2026-12-05 · v3 · 2026-12-05 · v4 · 2026-12-06. **Proyecto cerrado el
+> 2026-12-08 en `v0.4.0`** (ver [Cierre](#cierre)). Acortador de enlaces con analíticas. Lo que lo
+> hace serio: medir, optimizar y demostrarlo con números.
 
 ## Versiones
 
@@ -130,6 +130,20 @@ de `pg`, pruebas de carga contra la URL pública o en el CI y limpiar los consum
 grupo. Sin medir: CPU por contenedor, la pérdida del AOF `everysec` ante una caída no ordenada y el
 atraso con tráfico abierto.
 
+## Cierre
+
+Proyecto terminado el 2026-12-08: las cuatro versiones del roadmap están en `main`, con su
+etiqueta y su release (`v0.1.0` a `v0.4.0`). Santiago decide no seguir con la v5 ni con las ramas
+de arquitectura alternativa; las dos ideas quedan aparcadas como referencia en `docs/ideas/`. La
+demo pública sigue en Render sin Redis: la caché, el límite y la cola solo funcionan con compose. Las preguntas de abajo quedan abiertas sin plan.
+
+| Versión | Qué demostró                                                                              |
+| ------- | ----------------------------------------------------------------------------------------- |
+| v1      | API documentada, dominio con `Result`, contador atómico, despliegue gratuito y AWS en IaC |
+| v2      | Analíticas por país, dispositivo y hora con un bot reproducible y `EXPLAIN` documentado   |
+| v3      | k6 en el mismo entorno: la caché acierta >98 % pero no mejora la latencia; límite con 429 |
+| v4      | Cola de clics: p95 de 40,57 a 5,88 ms sin perder clics, a cambio de atraso del contador   |
+
 ## Preguntas abiertas
 
 - Dominio: `cortito.dev` y `cortito.app` no tienen registro en RDAP (2026-11-29), lo que sugiere
@@ -148,8 +162,5 @@ atraso con tráfico abierto.
 - ¿El consumidor de la cola aguanta una carga realista? Con 50 usuarios sin pausa se quedó atrás;
   falta una prueba con tráfico abierto (`constant-arrival-rate`) que diga si `XLEN` vuelve a ~0
   durante la prueba (revisión v4 del ADR 0012).
-- Siguiente versión: candidata a v5, cuentas con email y Google, una cuenta demo con tráfico
-  simulado programado y enlaces privados por cuenta ([idea](ideas/v5-cuentas-y-demo.md)). Cambia
-  la decisión «Sin cuentas», así que necesita ADR. Idea para después: rehacer la app en
-  otras arquitecturas (Amplify primero), una rama `arq/…` por rediseño que nunca se fusiona con
-  `main` ([idea](ideas/arquitecturas-en-ramas.md)).
+- Sin siguiente versión (proyecto cerrado). Ideas aparcadas: [v5 con cuentas y demo](ideas/v5-cuentas-y-demo.md)
+  y [la app en otras arquitecturas](ideas/arquitecturas-en-ramas.md).

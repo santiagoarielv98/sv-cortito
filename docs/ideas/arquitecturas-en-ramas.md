@@ -1,6 +1,7 @@
 # Idea: la misma app en otras arquitecturas, una rama por rediseño
 
-> Estado: **idea para después** (2026-12-06). No hay nada hecho ni nada creado en AWS. Los costes
+> Estado: **aparcada** (2026-12-08): el proyecto se cerró en `v0.4.0` sin hacerla; queda como
+> referencia. Escrita el 2026-12-06. No hay nada hecho ni nada creado en AWS. Los costes
 > son estimaciones aproximadas (us-east-1, bajo demanda) sin verificar con la calculadora de AWS.
 
 ## Qué
