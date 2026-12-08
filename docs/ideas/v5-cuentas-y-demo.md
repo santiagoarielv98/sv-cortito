@@ -1,6 +1,7 @@
 # Idea: v5 · cuentas, una cuenta demo con tráfico y mis enlaces privados
 
-> Estado: **idea para después** (2026-12-06), candidata a v5 en `main`. Sin spec ni tickets: cuando
+> Estado: **aparcada** (2026-12-08): el proyecto se cerró en `v0.4.0` sin hacerla; queda como
+> referencia. Escrita el 2026-12-06, candidata a v5 en `main`. Sin spec ni tickets: cuando
 > se retome, el agente `producto` la convierte en `docs/specs/v5.md`.
 
 ## Problema
